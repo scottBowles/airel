@@ -2,8 +2,8 @@
 	// The whole system: both suns, the planets on their orbits, the belt with Hielo, Chromium on
 	// its figure-eight. Each body has a label to click; clicking flies the camera to it and follows
 	// it round its orbit. Layout and speeds are in layout.ts.
-	import { T, useTask, useThrelte } from '@threlte/core';
-	import { HTML, OrbitControls, Stars } from '@threlte/extras';
+	import { T, useStage, useTask, useThrelte } from '@threlte/core';
+	import { HTML, OrbitControls } from '@threlte/extras';
 	import { onDestroy } from 'svelte';
 	import * as THREE from 'three';
 	import type { OrbitControls as Controls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -27,6 +27,7 @@
 	} from './layout';
 	import Orbit from './Orbit.svelte';
 	import Planet from './Planet.svelte';
+	import StarField from './StarField.svelte';
 	import Sun from './Sun.svelte';
 	import { RED_SUN, YELLOW_SUN } from './sunShader';
 
@@ -117,7 +118,11 @@
 
 	// --- Camera: an overview, or flying to and following a body ---------------------------
 	const HOME = new THREE.Vector3(0, 230, 300);
-	const { size: viewport } = useThrelte();
+	const { size: viewport, mainStage, renderStage } = useThrelte();
+	// The camera follows a body after everything has moved this frame (orbits, controls), just
+	// before drawing; otherwise it chases where the body was a frame ago, and at high speed the
+	// body swings off centre.
+	const followStage = useStage('system-follow', { after: mainStage, before: renderStage });
 	/** The overview's camera: further back on a tall, narrow screen, so both suns fit across it. */
 	function homeCam(out: THREE.Vector3) {
 		const { width, height } = viewport.current;
@@ -171,7 +176,7 @@
 		}
 		last.copy(goal);
 		hideLabels();
-	});
+	}, { stage: followStage });
 
 	// Labels hidden: the followed body's own (it's in plain view) and any behind it.
 	let hidden = $state<string[]>([]);
@@ -229,7 +234,7 @@
 		maxDistance={2500}
 	/>
 </T.PerspectiveCamera>
-<Stars count={lite ? 3000 : 6000} radius={2500} depth={400} />
+<StarField count={lite ? 3000 : 5000} />
 <T.AmbientLight intensity={0.05} />
 
 <!-- The suns: each light fades out before it reaches the other sun's inner planets, so a planet
@@ -340,7 +345,6 @@
 	dust={lite ? 1500 : 2500}
 	{rate}
 	clear={[{ at: HIELO_AT, radius: 3, shield: true }]}
-	crowd={{ at: HIELO_AT, radius: 14, factor: 8 }}
 />
 
 <style>
