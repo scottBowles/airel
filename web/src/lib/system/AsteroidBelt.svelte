@@ -31,9 +31,11 @@
 		 * from afar the rocks are too small and dark to see, and this shows where the belt is.
 		 */
 		dust?: number;
+		/** How fast time runs (1 normal, 0 paused): the rocks' tumble follows it. */
+		rate?: number;
 		seed?: number;
 	};
-	let { centre = [0, 0, 0], radius, arc, width, thickness, count, size, icy = 0.2, clear, crowd, dust = 0, seed = 7 }: Props = $props();
+	let { centre = [0, 0, 0], radius, arc, width, thickness, count, size, icy = 0.2, clear, crowd, dust = 0, rate = 1, seed = 7 }: Props = $props();
 
 	/** Small seeded PRNG (mulberry32), so the belt is the same on every load. */
 	function rng(s: number) {
@@ -245,7 +247,7 @@
 			const rr = radius + gauss(r) * width * 1.3;
 			pos.set([centre[0] + rr * Math.cos(a), centre[1] + gauss(r) * thickness * 1.5, centre[2] - rr * Math.sin(a)], i * 3);
 			// Faint, some brighter (sunlit ice), a touch warm.
-			const l = 0.025 + 0.12 * r() ** 4;
+			const l = 0.02 + 0.08 * r() ** 4;
 			col.set([l, l * 0.96, l * 0.9], i * 3);
 		}
 		const g = new THREE.BufferGeometry();
@@ -279,7 +281,7 @@
 	function update(delta: number) {
 		meshes.forEach((m, i) => {
 			rocks[i].forEach((k, j) => {
-				turn.setFromAxisAngle(k.axis, k.spin * delta);
+				turn.setFromAxisAngle(k.axis, k.spin * delta * rate);
 				k.quat.premultiply(turn);
 				// Rocks shrink away as the camera comes close, so none ever fills the view.
 				world.copy(k.pos);

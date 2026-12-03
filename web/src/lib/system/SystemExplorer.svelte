@@ -85,6 +85,9 @@
 	</Canvas>
 
 	<header class="title">
+		{#if current}
+			<button type="button" class="back" onclick={() => go(null)}>← System</button>
+		{/if}
 		<div class="kicker">{current ? current.group : 'The Airel system'}</div>
 		<div class="name">{current ? current.name : 'Overview'}</div>
 	</header>
@@ -201,6 +204,18 @@
 		left: max(14px, env(safe-area-inset-left, 0px));
 		pointer-events: none;
 		text-shadow: 0 0 4px #000;
+	}
+	.back {
+		pointer-events: auto;
+		margin: -10px 0 4px -10px;
+		padding: 10px;
+		border: 0;
+		background: none;
+		color: var(--amber-hi);
+		font: 500 13px/1 inherit;
+		font-family: inherit;
+		cursor: pointer;
+		text-shadow: inherit;
 	}
 	.kicker {
 		font-size: 10.5px;

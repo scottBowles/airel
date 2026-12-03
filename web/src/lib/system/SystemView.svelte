@@ -161,6 +161,9 @@
 			} else homeCam(goalCam);
 			camera.position.lerpVectors(startCam, goalCam, e);
 			controls.target.lerpVectors(startTarget, goal, e);
+		} else if (body && camera.position.distanceTo(goal) > Math.max(RADIUS[focus!] * 30, 25)) {
+			// Zoomed well out: back to the overview, as if Overview were pressed.
+			focus = null;
 		} else if (body) {
 			// Ride along: move with the body, keeping whatever angle the user has turned to.
 			camera.position.add(last.clone().sub(goal).negate());
@@ -249,7 +252,7 @@
 				<!-- The twins circle each other, each keeping its break face to the other. -->
 				<Orbit period={200} {rate}>
 					{#key size('didymus-prime')}
-						<Planet
+						<Planet {rate}
 							slug="didymus-prime"
 							maps={size('didymus-prime')}
 							position={[-0.75 * SIZE, 0, 0]}
@@ -263,18 +266,18 @@
 						/>
 					{/key}
 					{#key size('didymus')}
-						<Planet slug="didymus" maps={size('didymus')} position={[1.05 * SIZE, 0, 0]} {...looks(DIDYMUS)} nightLights {sun} face={-90} />
+						<Planet {rate} slug="didymus" maps={size('didymus')} position={[1.05 * SIZE, 0, 0]} {...looks(DIDYMUS)} nightLights {sun} face={-90} />
 					{/key}
 				</Orbit>
 			{:else if p.slug === 'gonhirrim'}
 				{#key size('gonhirrim')}
-					<Planet slug="gonhirrim" maps={size('gonhirrim')} {...looks(p.look, 1)} {sun} face={40} spin={0.006} />
+					<Planet {rate} slug="gonhirrim" maps={size('gonhirrim')} {...looks(p.look, 1)} {sun} face={40} spin={0.006} />
 				{/key}
 				{#each MOONS as [slug, m] (slug)}
 					<Orbit period={m.orbit!.period} phase={m.orbit!.phase} tilt={m.orbit!.tilt} {rate}>
 						<T.Group bind:ref={refs[slug]} position={[m.orbit!.distance, 0, 0]}>
 							{#key size(slug)}
-								<Planet {slug} maps={size(slug)} {...looks(m, 1)} nightLights {sun} face={90} pins={pinsFor(slug)} {onpin} />
+								<Planet {rate} {slug} maps={size(slug)} {...looks(m, 1)} nightLights {sun} face={90} pins={pinsFor(slug)} {onpin} />
 							{/key}
 							{#if inGonhirrim}{@render label(slug, m.name, 'moon')}{/if}
 						</T.Group>
@@ -282,7 +285,7 @@
 				{/each}
 			{:else}
 				{#key size(p.slug)}
-					<Planet
+					<Planet {rate}
 						slug={p.slug}
 						maps={size(p.slug)}
 						{...looks(p.look)}
@@ -298,7 +301,7 @@
 				{#if p.slug === 'hyang-wan'}
 					<Orbit period={HYANG_WAN_MOON.orbit!.period} phase={HYANG_WAN_MOON.orbit!.phase} tilt={HYANG_WAN_MOON.orbit!.tilt} {rate}>
 						<T.Group bind:ref={refs['hyang-wan-moon']} position={[HYANG_WAN_MOON.orbit!.distance * SIZE, 0, 0]}>
-							<Planet slug="hyang-wan-moon" maps="far" {...looks(HYANG_WAN_MOON)} face={90} {sun} />
+							<Planet {rate} slug="hyang-wan-moon" maps="far" {...looks(HYANG_WAN_MOON)} face={90} {sun} />
 						</T.Group>
 					</Orbit>
 				{/if}
@@ -313,7 +316,7 @@
 <T.Group bind:ref={chromium}>
 	<T.Group bind:ref={refs.chromium}>
 		{#key size('chromium')}
-			<Planet slug="chromium" maps={size('chromium')} {...looks(CHROMIUM)} sun={chromiumSun} spin={0.003} />
+			<Planet {rate} slug="chromium" maps={size('chromium')} {...looks(CHROMIUM)} sun={chromiumSun} spin={0.003} />
 		{/key}
 		{@render label('chromium', 'Chromium')}
 	</T.Group>
@@ -322,7 +325,7 @@
 <!-- The belt, between the suns and nearer the Yellow one, with Hielo in it. It orbits nothing. -->
 <T.Group bind:ref={refs.hielo} position={HIELO_AT}>
 	{#key size('hielo')}
-		<Planet slug="hielo" maps={size('hielo')} {...looks(HIELO)} nightLights sun={YELLOW_AT} face={-160} spin={0.002} />
+		<Planet {rate} slug="hielo" maps={size('hielo')} {...looks(HIELO)} nightLights sun={YELLOW_AT} face={-160} spin={0.002} />
 	{/key}
 	{@render label('hielo', 'Hielo')}
 </T.Group>
@@ -334,9 +337,10 @@
 	thickness={BELT.thickness}
 	count={lite ? 3500 : 9000}
 	size={[0.02, 0.3]}
-	dust={lite ? 3000 : 5000}
+	dust={lite ? 1500 : 2500}
+	{rate}
 	clear={[{ at: HIELO_AT, radius: 3, shield: true }]}
-	crowd={{ at: HIELO_AT, radius: 20, factor: 2 }}
+	crowd={{ at: HIELO_AT, radius: 14, factor: 8 }}
 />
 
 <style>

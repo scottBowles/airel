@@ -23,6 +23,8 @@
 		metalness?: number;
 		/** Turns per second about the planet's axis. */
 		spin?: number;
+		/** How fast time runs (1 normal, 0 paused): the spin and the cloud drift follow it. */
+		rate?: number;
 		/** Longitude (degrees) that starts out facing +z, towards the default camera. */
 		face?: number;
 		/** How much the glow pulses and shimmers, 0 (steady) … 1 (lava). */
@@ -74,6 +76,7 @@
 		glow = 1.5,
 		metalness = 0,
 		spin = 0,
+		rate = 1,
 		face = -90,
 		flicker = 0,
 		pins = [],
@@ -219,9 +222,9 @@
 	const centre = new THREE.Vector3();
 	useTask((delta) => {
 		if (!group) return;
-		group.rotation.y += spin * Math.PI * 2 * delta;
+		group.rotation.y += spin * Math.PI * 2 * delta * rate;
 		if (cloudMesh && cloudMaterial) {
-			cloudMesh.rotation.y += (clouds?.drift ?? 0.002) * Math.PI * 2 * delta;
+			cloudMesh.rotation.y += (clouds?.drift ?? 0.002) * Math.PI * 2 * delta * rate;
 			// Full cover from afar (5 radii out), thinning to `near` close in (2 radii).
 			group.getWorldPosition(centre);
 			const d = camera.current.position.distanceTo(centre) / radius;
