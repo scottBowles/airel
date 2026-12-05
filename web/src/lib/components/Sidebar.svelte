@@ -7,6 +7,7 @@
 	import BookOpen from '@lucide/svelte/icons/book-open';
 	import Database from '@lucide/svelte/icons/database';
 	import MessageSquare from '@lucide/svelte/icons/message-square';
+	import Orbit from '@lucide/svelte/icons/orbit';
 	import Search from '@lucide/svelte/icons/search';
 	import LogIn from '@lucide/svelte/icons/log-in';
 	import LogOut from '@lucide/svelte/icons/log-out';
@@ -33,6 +34,7 @@
 		{ href: '/chronicle', label: 'CHRONICLE', icon: BookOpen, code: 'LOG-01' },
 		{ href: '/database', label: 'DATABASE', icon: Database, code: 'DAT-02' },
 		{ href: '/kozmo', label: 'KOZMO', icon: MessageSquare, code: 'AI-03' },
+		{ href: '/system', label: 'SYSTEM', icon: Orbit, code: 'NAV-04' },
 	];
 
 	function isActive(href: string) {

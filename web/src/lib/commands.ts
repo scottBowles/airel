@@ -2,6 +2,7 @@ import Home from '@lucide/svelte/icons/home';
 import BookOpen from '@lucide/svelte/icons/book-open';
 import Database from '@lucide/svelte/icons/database';
 import MessageSquare from '@lucide/svelte/icons/message-square';
+import Orbit from '@lucide/svelte/icons/orbit';
 import Users from '@lucide/svelte/icons/users';
 import MapPin from '@lucide/svelte/icons/map-pin';
 import Globe from '@lucide/svelte/icons/globe';
@@ -108,6 +109,24 @@ export const commands: Command[] = [
 		category: 'navigation',
 		icon: MessageSquare,
 		path: '/kozmo'
+	},
+	{
+		id: 'nav-system',
+		label: 'SYSTEM MAP',
+		keywords: [
+			'system',
+			'map',
+			'star map',
+			'solar system',
+			'planets',
+			'suns',
+			'orbits',
+			'3d',
+			'go to system'
+		],
+		category: 'navigation',
+		icon: Orbit,
+		path: '/system'
 	},
 	{
 		id: 'nav-characters',
