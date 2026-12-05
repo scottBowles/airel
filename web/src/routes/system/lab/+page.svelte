@@ -127,7 +127,7 @@
 	<!-- At most 2× pixel density: phones are often 3×, which costs half again more pixels per frame for little visible gain. -->
 	<Canvas toneMapping={NeutralToneMapping} dpr={[1, 2]}>
 		{#if view === 'system'}
-			<SystemView {rate} bind:focus={follow} {showPins} onpin={(p) => (selected = p)} />
+			<SystemView {rate} bind:focus={follow} labels={showPins} onpin={(p) => (selected = p)} />
 		{:else}
 		{#key view}
 			<T.PerspectiveCamera makeDefault position={camera.at as [number, number, number]} fov={45}>

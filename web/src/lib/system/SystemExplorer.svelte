@@ -1,7 +1,8 @@
 <script lang="ts">
 	// The whole system as a page: the 3D view, plus controls that work on a phone. A bar along
 	// the bottom (time, overview, places), a menu of every body, and a readout for a tapped
-	// place. The controls fold away to leave just the view. On a phone it loads smaller maps
+	// place. The controls fold away to leave just the view. A switch in the corner moves between
+	// the chart (the system from outside) and the window (out of the ship, in orbit). On a phone it loads smaller maps
 	// and fewer belt rocks, as the full set can run the phone out of GPU memory.
 	import { Canvas } from '@threlte/core';
 	import { NeutralToneMapping } from 'three';
@@ -13,8 +14,12 @@
 	type Props = {
 		/** Map size for the body in focus. By default full, or mid on a phone. */
 		focusMaps?: MapSize;
+		/** The chart, or the view out of the ship's window. */
+		view?: 'chart' | 'window';
+		/** The body the ship is in orbit round. */
+		ship?: string;
 	};
-	let { focusMaps }: Props = $props();
+	let { focusMaps, view = $bindable('chart'), ship = 'magmus' }: Props = $props();
 
 	// A phone or small tablet: a touch screen, or a narrow window.
 	const phone = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse), (max-width: 760px)').matches;
@@ -61,13 +66,16 @@
 
 	let rate = $state(1);
 	let focus = $state<string | null>(null);
-	let showPins = $state(true);
+	let labels = $state(true);
 	let selected = $state<Pin | null>(null);
 	let menu = $state(false);
 	let folded = $state(false);
 	const current = $derived(ALL.find((b) => b.id === focus));
+	const shipAt = $derived(ALL.find((b) => b.id === ship));
+	const outside = $derived(view === 'window');
 
 	function go(id: string | null) {
+		view = 'chart';
 		focus = id;
 		selected = null;
 		menu = false;
@@ -81,16 +89,28 @@
 
 <div class="explorer">
 	<Canvas toneMapping={NeutralToneMapping} dpr={[1, phone ? 1.5 : 2]}>
-		<SystemView {rate} bind:focus {showPins} focusMaps={mapsInFocus} lite={phone} onpin={(p) => (selected = p)} />
+		<SystemView {rate} bind:focus {labels} {view} {ship} focusMaps={mapsInFocus} lite={phone} onpin={(p) => (selected = p)} />
 	</Canvas>
 
 	<header class="title">
-		{#if current}
-			<button type="button" class="back" onclick={() => go(null)}>← System</button>
+		{#if outside}
+			<div class="kicker">Viewscreen</div>
+			<div class="name">In orbit · {shipAt?.name}</div>
+		{:else}
+			{#if current}
+				<button type="button" class="back" onclick={() => go(null)}>← System</button>
+			{/if}
+			<div class="kicker">{current ? current.group : 'The Airel system'}</div>
+			<div class="name">{current ? current.name : 'Overview'}</div>
 		{/if}
-		<div class="kicker">{current ? current.group : 'The Airel system'}</div>
-		<div class="name">{current ? current.name : 'Overview'}</div>
 	</header>
+
+	<div class="views" role="group" aria-label="View">
+		<button type="button" class:on={!outside} onclick={() => (view = 'chart')} aria-pressed={!outside}>Chart</button>
+		<button type="button" class:on={outside} onclick={() => ((view = 'window'), (menu = false), (selected = null))} aria-pressed={outside}>
+			View
+		</button>
+	</div>
 
 	<!-- Everything along the bottom stacks upward, whatever height the bar wraps to. -->
 	<div class="dock">
@@ -129,7 +149,7 @@
 	{:else}
 		<nav class="bar" aria-label="Controls">
 			<button type="button" class="btn primary" onclick={() => (menu = !menu)} aria-expanded={menu}>Go to…</button>
-			{#if focus}
+			{#if focus && !outside}
 				<button type="button" class="btn" onclick={() => go(null)}>Overview</button>
 			{/if}
 			<div class="rates" role="group" aria-label="Speed of time">
@@ -137,7 +157,9 @@
 					<button type="button" class="btn" class:on={rate === r.rate} onclick={() => (rate = r.rate)}>{r.label}</button>
 				{/each}
 			</div>
-			<label class="btn check"><input type="checkbox" bind:checked={showPins} /> Places</label>
+			{#if !outside}
+				<label class="btn check"><input type="checkbox" bind:checked={labels} /> Labels</label>
+			{/if}
 			<button type="button" class="btn" onclick={() => ((folded = true), (menu = false))} aria-label="Hide controls">Hide</button>
 		</nav>
 	{/if}
@@ -195,12 +217,14 @@
 	}
 	/* Above the planets' labels (drawn in the view at z-index up to 20). */
 	.title,
-	.dock {
+	.dock,
+	.views {
 		z-index: 30;
 	}
+	/* --title-drop and --dock-lift make room for bars a page lays over the view. */
 	.title {
 		position: absolute;
-		top: max(12px, env(safe-area-inset-top, 0px));
+		top: calc(max(12px, env(safe-area-inset-top, 0px)) + var(--title-drop, 0px));
 		left: max(14px, env(safe-area-inset-left, 0px));
 		pointer-events: none;
 		text-shadow: 0 0 4px #000;
@@ -217,6 +241,32 @@
 		cursor: pointer;
 		text-shadow: inherit;
 	}
+	.views {
+		position: absolute;
+		top: calc(max(12px, env(safe-area-inset-top, 0px)) + var(--title-drop, 0px));
+		right: max(12px, env(safe-area-inset-right, 0px));
+		display: flex;
+		border: 1px solid var(--line);
+		border-radius: 6px;
+		background: var(--panel);
+		overflow: hidden;
+	}
+	.views button {
+		min-height: 36px;
+		padding: 0 12px;
+		border: 0;
+		background: none;
+		color: var(--dim);
+		font: 500 11px/1 inherit;
+		font-family: inherit;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		cursor: pointer;
+	}
+	.views button.on {
+		background: #e8b45a22;
+		color: var(--amber-hi);
+	}
 	.kicker {
 		font-size: 10.5px;
 		letter-spacing: 0.1em;
@@ -232,7 +282,7 @@
 		position: absolute;
 		left: max(12px, env(safe-area-inset-left, 0px));
 		right: max(12px, env(safe-area-inset-right, 0px));
-		bottom: max(12px, env(safe-area-inset-bottom, 0px));
+		bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + var(--dock-lift, 0px));
 		display: flex;
 		flex-direction: column;
 		align-items: center;

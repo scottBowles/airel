@@ -2,9 +2,12 @@
 	// The whole system: both suns, the planets on their orbits, the belt with Hielo, Chromium on
 	// its figure-eight. Each body has a label to click; clicking flies the camera to it and follows
 	// it round its orbit. Layout and speeds are in layout.ts.
+	//
+	// Two ways to look: the chart (the system from outside, the ship a marker on it) and the window
+	// (out of the ship, parked in orbit round a body: its surface below, the sky beyond).
 	import { T, useStage, useTask, useThrelte } from '@threlte/core';
 	import { HTML, OrbitControls } from '@threlte/extras';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import * as THREE from 'three';
 	import type { OrbitControls as Controls } from 'three/examples/jsm/controls/OrbitControls.js';
 	import { mapUrl, type MapSize } from './assets';
@@ -36,14 +39,29 @@
 		rate?: number;
 		/** The body the camera follows (its slug), or null for the overview. */
 		focus?: string | null;
-		showPins?: boolean;
+		/** Names on bodies and places. Off for a clean view: bodies can still be tapped. */
+		labels?: boolean;
+		/** 'chart': the system from outside. 'window': out of the ship's window. */
+		view?: 'chart' | 'window';
+		/** The body the ship is in orbit round (its slug). */
+		ship?: string;
 		onpin?: (pin: Pin) => void;
 		/** Map size for the body in focus: full, or mid on a phone (full maps can crash it). */
 		focusMaps?: MapSize;
 		/** For phones: fewer belt rocks, dust and stars. */
 		lite?: boolean;
 	};
-	let { rate = 1, focus = $bindable(null), showPins = true, onpin, focusMaps = 'full', lite = false }: Props = $props();
+	let {
+		rate = 1,
+		focus = $bindable(null),
+		labels = true,
+		view = 'chart',
+		ship = 'magmus',
+		onpin,
+		focusMaps = 'full',
+		lite = false
+	}: Props = $props();
+	const windowView = $derived(view === 'window');
 
 	const MOONS = Object.entries(GONHIRRIM_MOONS);
 	const SUN_REACH = 0.7 * D;
@@ -91,9 +109,13 @@
 				if (slug === now) pins = d.pins;
 			});
 	});
-	const pinsFor = (slug: string) => (showPins && (focus === slug || (focus === 'didymus' && slug === 'didymus-prime')) ? pins : []);
-	/** Small maps for every body but the one in focus. */
-	const size = (slug: string): MapSize => (focus === slug || (focus === 'didymus' && slug === 'didymus-prime') ? focusMaps : 'far');
+	const pinsFor = (slug: string) =>
+		labels && !windowView && (focus === slug || (focus === 'didymus' && slug === 'didymus-prime')) ? pins : [];
+	/** Small maps for every body but the one in focus (or, out of the window, the one below). */
+	const size = (slug: string): MapSize => {
+		const near = windowView ? ship : focus;
+		return near === slug || (near === 'didymus' && slug === 'didymus-prime') ? focusMaps : 'far';
+	};
 
 	// Chromium runs its figure-eight; its "sun" (for the night side) blends both (see the task).
 	let chromium = $state<THREE.Group>();
@@ -178,6 +200,106 @@
 	let haveSun = false;
 	const offset = new THREE.Vector3();
 
+	// --- The ship, in orbit round a body ----------------------------------------------------
+	// A low orbit, tilted a little, so out of the window the body's limb curves across the lower
+	// part of the view and day and night pass below as the ship goes round.
+	/** Orbit radius in body radii: low enough that the surface fills the lower part of the view. */
+	const SHIP_ORBIT = 1.3;
+	/** Seconds per orbit at 1×. */
+	const SHIP_PERIOD = 150;
+	const SHIP_TILT = 0.35;
+	/** How far below the horizon of travel the window looks, so the limb sits low in the view. */
+	const PITCH = 0.56;
+	const WINDOW_FOV = 60;
+	const CHART_FOV = 45;
+	let shipAngle = 0;
+	let shipMarker = $state<THREE.Group>();
+	const shipAt = new THREE.Vector3();
+	const shipBody = new THREE.Vector3();
+	const down = new THREE.Vector3();
+	const ahead = new THREE.Vector3();
+	const side = new THREE.Vector3();
+	const lookGoal = new THREE.Vector3();
+	const orbitNormal = new THREE.Vector3(0, 1, 0).applyAxisAngle(new THREE.Vector3(1, 0, 0), SHIP_TILT);
+	const orbitBasisX = new THREE.Vector3(1, 0, 0);
+	const orbitBasisY = new THREE.Vector3().crossVectors(orbitNormal, orbitBasisX).normalize();
+	/** The ship's place this frame: round its body, in the tilted orbit's plane. */
+	function placeShip(delta: number) {
+		shipAngle += ((Math.PI * 2) / SHIP_PERIOD) * delta * rate;
+		const body = refs[ship];
+		if (!body) return false;
+		body.getWorldPosition(shipBody);
+		const r = RADIUS[ship] * SHIP_ORBIT;
+		shipAt
+			.copy(shipBody)
+			.addScaledVector(orbitBasisX, r * Math.cos(shipAngle))
+			.addScaledVector(orbitBasisY, r * Math.sin(shipAngle));
+		shipMarker?.position.copy(shipAt);
+		return true;
+	}
+	// Looking round out of the window: drag to turn the view (yaw, pitch), within limits.
+	let lookYaw = 0;
+	let lookPitch = 0;
+	const { renderer } = useThrelte();
+	onMount(() => {
+		const el = renderer.domElement;
+		let from: { x: number; y: number } | null = null;
+		const start = (e: PointerEvent) => {
+			if (windowView) from = { x: e.clientX, y: e.clientY };
+		};
+		const move = (e: PointerEvent) => {
+			if (!from || !windowView) return;
+			const k = (Math.PI / el.clientHeight) * 0.8;
+			lookYaw = THREE.MathUtils.clamp(lookYaw + (e.clientX - from.x) * k, -1.6, 1.6);
+			lookPitch = THREE.MathUtils.clamp(lookPitch + (e.clientY - from.y) * k, -0.5, 0.9);
+			from = { x: e.clientX, y: e.clientY };
+		};
+		const end = () => (from = null);
+		el.addEventListener('pointerdown', start);
+		window.addEventListener('pointermove', move);
+		window.addEventListener('pointerup', end);
+		return () => {
+			el.removeEventListener('pointerdown', start);
+			window.removeEventListener('pointermove', move);
+			window.removeEventListener('pointerup', end);
+		};
+	});
+	// Moving between chart and window: the camera glides from one to the other.
+	let viewBlend = 1;
+	const viewFromPos = new THREE.Vector3();
+	const viewFromQuat = new THREE.Quaternion();
+	let viewFromFov = CHART_FOV;
+	const windowQuat = new THREE.Quaternion();
+	const m4 = new THREE.Matrix4();
+	const ORIGIN = new THREE.Vector3();
+	let shownView: 'chart' | 'window' = 'chart';
+	$effect(() => {
+		if (!camera || !controls || view === shownView) return;
+		shownView = view;
+		lookYaw = 0;
+		lookPitch = 0;
+		viewFromPos.copy(camera.position);
+		viewFromQuat.copy(camera.quaternion);
+		viewFromFov = camera.fov;
+		viewBlend = 0;
+		if (!windowView) {
+			// Back to the chart, at the body the ship is round: fly out from the window to it.
+			focus = ship;
+			startCam.copy(camera.position);
+			startTarget.copy(camera.position).add(new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion));
+			blend = 0;
+		}
+	});
+	/** Out of the window: the camera at the ship, looking along its path and down at the limb. */
+	function windowPose(out: THREE.Quaternion) {
+		down.copy(shipBody).sub(shipAt).normalize();
+		ahead.crossVectors(orbitNormal, down).normalize(); // direction of travel
+		side.crossVectors(ahead, down).normalize();
+		lookGoal.copy(ahead).applyAxisAngle(side, PITCH + lookPitch).applyAxisAngle(down, -lookYaw).normalize();
+		m4.lookAt(ORIGIN, lookGoal, side.copy(down).negate());
+		return out.setFromRotationMatrix(m4);
+	}
+
 	useTask((delta) => {
 		s += ((Math.PI * 2) / CHROMIUM_PERIOD) * delta * rate;
 		if (chromium) {
@@ -191,6 +313,28 @@
 			}
 		}
 		if (!camera || !controls) return;
+		const placed = placeShip(delta);
+		if (windowView) {
+			if (!placed) return;
+			windowPose(windowQuat);
+			viewBlend = Math.min(1, viewBlend + delta / 2.2);
+			const e = viewBlend * viewBlend * (3 - 2 * viewBlend);
+			camera.position.lerpVectors(viewFromPos, shipAt, e);
+			camera.quaternion.slerpQuaternions(viewFromQuat, windowQuat, e);
+			camera.fov = THREE.MathUtils.lerp(viewFromFov, WINDOW_FOV, e);
+			camera.updateProjectionMatrix();
+			// Keep the controls' target just ahead, so they don't yank the camera when the chart
+			// returns.
+			controls.target.copy(camera.position).add(new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion));
+			if (hidden.length) hidden = [];
+			return;
+		}
+		if (camera.fov !== CHART_FOV) {
+			viewBlend = Math.min(1, viewBlend + delta / 1.8);
+			camera.fov = THREE.MathUtils.lerp(viewFromFov, CHART_FOV, viewBlend * viewBlend * (3 - 2 * viewBlend));
+			if (viewBlend >= 1) camera.fov = CHART_FOV;
+			camera.updateProjectionMatrix();
+		}
 		const body = focus ? refs[focus] : null;
 		if (body) body.getWorldPosition(goal);
 		else goal.copy(HOME_TARGET);
@@ -266,7 +410,13 @@
 
 {#snippet label(slug: string, name: string, kind = 'planet')}
 	<HTML center zIndexRange={[20, 0]}>
-		<button class="tag tag-{kind}" class:on={focus === slug} class:gone={hidden.includes(slug)} onclick={() => (focus = slug)}>
+		<button
+			class="tag tag-{kind}"
+			class:on={focus === slug}
+			class:gone={hidden.includes(slug) || windowView}
+			class:bare={!labels}
+			onclick={() => (focus = slug)}
+		>
 			<span class="ring"></span><span class="name">{name}</span>
 		</button>
 	</HTML>
@@ -276,13 +426,27 @@
 	<OrbitControls
 		bind:ref={controls}
 		enableDamping
+		enabled={!windowView}
 		minDistance={focus ? RADIUS[focus] * 1.3 : 20}
 		maxDistance={2500}
 	/>
 </T.PerspectiveCamera>
 <StarField count={lite ? 3000 : 5000} />
+
+<!-- The ship, on the chart: a marker where it orbits. Tap it to look at the body it's round. -->
+<T.Group bind:ref={shipMarker}>
+	{#if !windowView}
+		<HTML center zIndexRange={[21, 0]}>
+			<button class="ship" class:bare={!labels} onclick={() => (focus = ship)} aria-label="The Kontularien">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L19 20 L12 16 L5 20 Z" /></svg>
+				{#if focus !== ship}<span>Kontularien</span>{/if}
+			</button>
+		</HTML>
+	{/if}
+</T.Group>
 <T.AmbientLight intensity={0.05} />
 
+<!-- Orbit lines are the chart's: out of the window there are none. -->
 <!-- The suns: each light fades out before it reaches the other sun's inner planets, so a planet
      is lit mostly by its own sun; those between the suns catch some of both. -->
 <T.Group bind:ref={refs.yellow} position={YELLOW_AT}>
@@ -297,7 +461,7 @@
 {#each PLANETS as p, i (p.slug)}
 	{@const sun = sunAt(p.sun)}
 	<Orbit position={sun} period={period(p.distance)} phase={(p.phase * Math.PI) / 180} tilt={p.tilt} {rate}>
-		<T.LineLoop geometry={rings[i]} material={p.sun === 'yellow' ? yellowLine : redLine} />
+		<T.LineLoop geometry={rings[i]} material={p.sun === 'yellow' ? yellowLine : redLine} visible={!windowView} />
 		<T.Group bind:ref={refs[p.slug]} position={[p.distance * D, 0, 0]}>
 			{#if p.slug === 'didymus'}
 				<!-- The twins circle each other, each keeping its break face to the other. -->
@@ -363,7 +527,7 @@
 {/each}
 
 <!-- Chromium, the dark planet, on its figure-eight round both suns. -->
-<T.LineLoop geometry={chromiumPath} material={chromiumLine} />
+<T.LineLoop geometry={chromiumPath} material={chromiumLine} visible={!windowView} />
 <T.Group bind:ref={chromium}>
 	<T.Group bind:ref={refs.chromium}>
 		{#key size('chromium')}
@@ -448,5 +612,36 @@
 	}
 	.tag.gone {
 		visibility: hidden;
+	}
+	/* Labels off: nothing shows, but the finger-sized target stays. */
+	.tag.bare .ring,
+	.tag.bare .name,
+	.ship.bare span {
+		opacity: 0;
+	}
+	.ship {
+		display: flex;
+		flex-direction: column-reverse;
+		align-items: center;
+		gap: 2px;
+		padding: 6px;
+		border: 0;
+		background: none;
+		color: #4de8e0;
+		font: 500 9px/1 var(--font-mono, ui-monospace, monospace);
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		text-shadow: 0 0 3px #000, 0 0 6px #000;
+		cursor: pointer;
+		/* The chevron's point sits on the ship. */
+		transform: translateY(calc(-50% + 8px));
+	}
+	.ship svg {
+		width: 16px;
+		height: 16px;
+		fill: #4de8e033;
+		stroke: currentColor;
+		stroke-width: 1.8;
+		filter: drop-shadow(0 0 3px #4de8e0);
 	}
 </style>
