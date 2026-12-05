@@ -146,6 +146,40 @@
 		startTarget.copy(controls.target);
 		blend = 0;
 	});
+	// Riding along with a body as it orbits: the camera keeps its place relative to the body and
+	// its sun, so a view of the day side stays on the day side while the planet turns beneath it.
+	const SUN_OF: Record<string, Vec3> = {
+		...Object.fromEntries(PLANETS.map((p) => [p.slug, sunAt(p.sun)])),
+		...Object.fromEntries(MOONS.map(([slug]) => [slug, YELLOW_AT])),
+		hielo: YELLOW_AT
+	};
+	const toYellow = new THREE.Vector3();
+	const toRed = new THREE.Vector3();
+	/** The level direction from a body toward its light; false for a sun. */
+	function sunward(slug: string, at: THREE.Vector3, out: THREE.Vector3) {
+		if (slug === 'chromium') {
+			// Between two suns: each direction weighted by that sun's light (1/d²), so the view
+			// eases round as Chromium crosses from one lobe of its figure-eight to the other.
+			toYellow.set(...YELLOW_AT).sub(at);
+			toRed.set(...RED_AT).sub(at);
+			out.copy(toYellow).divideScalar(toYellow.length() ** 3).addScaledVector(toRed, 1 / toRed.length() ** 3);
+		} else if (SUN_OF[slug]) out.set(...SUN_OF[slug]).sub(at);
+		else return false;
+		out.y = 0;
+		if (out.lengthSq() < 1e-12) return false;
+		out.normalize();
+		return true;
+	}
+	// Arriving: sun behind the camera and off to one side, a little above the equator, so the
+	// body shows mostly day with the terminator along one edge.
+	const ARRIVE_SIDE = (40 * Math.PI) / 180;
+	const ARRIVE_UP = (15 * Math.PI) / 180;
+	const UP = new THREE.Vector3(0, 1, 0);
+	const sunNow = new THREE.Vector3();
+	const sunLast = new THREE.Vector3();
+	let haveSun = false;
+	const offset = new THREE.Vector3();
+
 	useTask((delta) => {
 		s += ((Math.PI * 2) / CHROMIUM_PERIOD) * delta * rate;
 		if (chromium) {
@@ -160,8 +194,16 @@
 		if (blend < 1) {
 			blend = Math.min(1, blend + delta / 1.8);
 			const e = blend * blend * (3 - 2 * blend);
-			if (body) {
-				// Come in from where we are, to a few radii out.
+			if (body && sunward(focus!, goal, sunNow)) {
+				goalCam
+					.copy(sunNow)
+					.applyAxisAngle(UP, ARRIVE_SIDE)
+					.multiplyScalar(Math.cos(ARRIVE_UP))
+					.addScaledVector(UP, Math.sin(ARRIVE_UP))
+					.multiplyScalar(RADIUS[focus!] * 5)
+					.add(goal);
+			} else if (body) {
+				// A sun: come in from where we are, to a few radii out.
 				goalCam.copy(startCam).sub(goal).normalize().multiplyScalar(RADIUS[focus!] * 5).add(goal);
 			} else homeCam(goalCam);
 			camera.position.lerpVectors(startCam, goalCam, e);
@@ -170,11 +212,20 @@
 			// Zoomed well out: back to the overview, as if Overview were pressed.
 			focus = null;
 		} else if (body) {
-			// Ride along: move with the body, keeping whatever angle the user has turned to.
-			camera.position.add(last.clone().sub(goal).negate());
+			// Ride along: move with the body, and turn with it about its sun, keeping whatever
+			// angle the user has turned to relative to the sun.
+			offset.copy(camera.position).sub(last);
+			if (haveSun && sunward(focus!, goal, sunNow)) {
+				const turn = Math.atan2(sunLast.x * sunNow.z - sunLast.z * sunNow.x, sunLast.x * sunNow.x + sunLast.z * sunNow.z);
+				offset.applyAxisAngle(UP, -turn);
+			}
+			camera.position.copy(goal).add(offset);
 			controls.target.copy(goal);
+			// The controls aimed the camera earlier this frame, before it turned: aim it again.
+			camera.lookAt(goal);
 		}
 		last.copy(goal);
+		haveSun = !!body && sunward(focus!, goal, sunLast);
 		hideLabels();
 	}, { stage: followStage });
 
