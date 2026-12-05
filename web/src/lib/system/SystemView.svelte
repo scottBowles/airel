@@ -95,9 +95,11 @@
 	/** Small maps for every body but the one in focus. */
 	const size = (slug: string): MapSize => (focus === slug || (focus === 'didymus' && slug === 'didymus-prime') ? focusMaps : 'far');
 
-	// Chromium runs its figure-eight; its "sun" (for the night side) is whichever is nearer.
+	// Chromium runs its figure-eight; its "sun" (for the night side) blends both (see the task).
 	let chromium = $state<THREE.Group>();
 	let chromiumSun = $state<Vec3>(YELLOW_AT);
+	const chromiumDir = new THREE.Vector3();
+	const chromiumDirShown = new THREE.Vector3(1, 0, 0);
 	let s = 0.4;
 	const chromiumPath = (() => {
 		const pts: THREE.Vector3[] = [];
@@ -170,10 +172,6 @@
 		out.normalize();
 		return true;
 	}
-	// Arriving: sun behind the camera and off to one side, a little above the equator, so the
-	// body shows mostly day with the terminator along one edge.
-	const ARRIVE_SIDE = (40 * Math.PI) / 180;
-	const ARRIVE_UP = (15 * Math.PI) / 180;
 	const UP = new THREE.Vector3(0, 1, 0);
 	const sunNow = new THREE.Vector3();
 	const sunLast = new THREE.Vector3();
@@ -184,8 +182,13 @@
 		s += ((Math.PI * 2) / CHROMIUM_PERIOD) * delta * rate;
 		if (chromium) {
 			chromium.position.set(...figureEight(s));
-			const nearer = chromium.position.x < 0 ? YELLOW_AT : RED_AT;
-			if (nearer !== chromiumSun) chromiumSun = nearer;
+			// Its night side faces away from both suns' light together, as the camera reckons it,
+			// so the ember glow moves smoothly round instead of jumping sides mid-figure-eight.
+			if (sunward('chromium', chromium.position, chromiumDir) && chromiumDir.angleTo(chromiumDirShown) > 0.01) {
+				chromiumDirShown.copy(chromiumDir);
+				const at = chromium.position.clone().addScaledVector(chromiumDir, 200);
+				chromiumSun = [at.x, at.y, at.z];
+			}
 		}
 		if (!camera || !controls) return;
 		const body = focus ? refs[focus] : null;
@@ -194,16 +197,8 @@
 		if (blend < 1) {
 			blend = Math.min(1, blend + delta / 1.8);
 			const e = blend * blend * (3 - 2 * blend);
-			if (body && sunward(focus!, goal, sunNow)) {
-				goalCam
-					.copy(sunNow)
-					.applyAxisAngle(UP, ARRIVE_SIDE)
-					.multiplyScalar(Math.cos(ARRIVE_UP))
-					.addScaledVector(UP, Math.sin(ARRIVE_UP))
-					.multiplyScalar(RADIUS[focus!] * 5)
-					.add(goal);
-			} else if (body) {
-				// A sun: come in from where we are, to a few radii out.
+			if (body) {
+				// Fly straight in from where we are, to a few radii out.
 				goalCam.copy(startCam).sub(goal).normalize().multiplyScalar(RADIUS[focus!] * 5).add(goal);
 			} else homeCam(goalCam);
 			camera.position.lerpVectors(startCam, goalCam, e);

@@ -38,8 +38,8 @@
 	const RATES = [
 		{ rate: 0, label: 'Pause' },
 		{ rate: 1, label: '1×' },
-		{ rate: 10, label: '10×' },
-		{ rate: 60, label: '60×' }
+		{ rate: 5, label: '5×' },
+		{ rate: 20, label: '20×' }
 	];
 	const DESTINATIONS = [
 		{ id: 'yellow', label: 'Yellow Sun' },

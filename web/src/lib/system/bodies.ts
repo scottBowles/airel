@@ -21,6 +21,7 @@ export type BodyLook = {
 		normal?: boolean;
 		glow?: number;
 		lightning?: number;
+		dayGlow?: number;
 	};
 	atmosphere?: AtmosphereLook;
 	/** Dusk light past the terminator (see Planet's `twilight`). */
@@ -139,7 +140,8 @@ export const MYSTRA: BodyLook = {
 
 /**
  * Chromium, the dark planet of the dragons: near-black basalt under a dark storm deck, ember
- * rifts glowing dull red up through the cloud at night, lightning in the storms, and a faint
+ * rifts glowing dull red up through the cloud (strongest at night; daylight half washes it out),
+ * lightning in the storms, and a faint
  * cool sheen at the rim. The deck doesn't drift, as the ember glow is mapped on it.
  */
 export const CHROMIUM: BodyLook = {
@@ -154,6 +156,7 @@ export const CHROMIUM: BodyLook = {
 		normal: true,
 		glow: 0.4,
 		lightning: 0.8,
+		dayGlow: 0.5,
 		near: 0.55
 	},
 	atmosphere: { color: [0.5, 0.48, 0.8], strength: 0.3 }

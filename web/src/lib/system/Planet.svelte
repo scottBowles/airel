@@ -50,6 +50,11 @@
 			 * drift, as the glow is mapped on the cloud mesh.
 			 */
 			glow?: number;
+			/**
+			 * Share of that glow still seen on the day side, 0..1 (default 0: night only, like city
+			 * lights). Molten rock glows whether or not the sun is up; daylight only washes it out.
+			 */
+			dayGlow?: number;
 			/** Lightning flashing inside thick cloud: its brightness (0 or unset for none). */
 			lightning?: number;
 		};
@@ -189,7 +194,7 @@
 	const cloudLive = cloudMaterial && (clouds?.glow || clouds?.lightning) ? addEmissiveFlicker(cloudMaterial, 0) : null;
 	if (cloudLive) {
 		cloudLive.uniforms.uLightning.value = clouds?.lightning ?? 0;
-		cloudLive.uniforms.uNightOnly.value = 1;
+		cloudLive.uniforms.uNightOnly.value = 1 - (clouds?.dayGlow ?? 0);
 		// Lit mist outshines the glow from below: it comes on only well past the terminator.
 		cloudLive.uniforms.uDusk.value = 0.15;
 	}
