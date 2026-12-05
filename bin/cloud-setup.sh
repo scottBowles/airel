@@ -12,7 +12,8 @@ export DEBIAN_FRONTEND=noninteractive
 install_postgres() {
 	install -d /usr/share/postgresql-common/pgdg &&
 		curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc &&
-		echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" >/etc/apt/sources.list.d/pgdg.list &&
+		echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt \
+$(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" >/etc/apt/sources.list.d/pgdg.list &&
 		apt-get update -qq &&
 		apt-get install -y -qq postgresql-18 postgresql-18-pgvector ffmpeg >/dev/null &&
 		for v in $(pg_lsclusters -h | awk '{print $1}'); do pg_dropcluster --stop "$v" main; done &&
@@ -29,8 +30,11 @@ install_chromium_deps() {
 	npx -y playwright@1.64.1 install-deps chromium >/dev/null || echo "cloud-setup: chromium deps install failed" >&2
 }
 
-# Blender (official build, bundled Python with numpy) for headless planet modelling:
-# blender -b -P script.py. Needs download.blender.org in the network allowlist.
+# Blender (official build, bundled Python with numpy) for headless modelling: blender -b -P
+# script.py. Not installed by default: nothing in the repo needs it (the planets come from
+# tools/planets), and it's several hundred MB per session. Install it in a session that does
+# need it (a ship model, say) with: bin/cloud-setup.sh blender. Needs download.blender.org in
+# the network allowlist.
 install_blender() {
 	apt-get install -y -qq libgl1 libsm6 libx11-6 libxext6 libxfixes3 libxi6 libxkbcommon0 libxrender1 >/dev/null &&
 		curl -fsSL https://download.blender.org/release/Blender5.3/blender-5.3.0-linux-x64.tar.xz | tar -xJ -C /opt &&
@@ -38,8 +42,13 @@ install_blender() {
 		echo "cloud-setup: blender install failed" >&2
 }
 
-# All use apt, so they run one after the other.
-{ install_postgres; install_chromium_deps; install_blender; } &
+if [ "${1:-}" = blender ]; then
+	install_blender
+	exit 0
+fi
+
+# Both use apt, so they run one after the other.
+{ install_postgres; install_chromium_deps; } &
 
 # Vite+ (vp) toolchain for web/. The session hook pins it to the lockfile's version.
 npm install -g --silent vite-plus || echo "cloud-setup: vite-plus install failed" >&2 &
