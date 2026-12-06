@@ -61,7 +61,10 @@
 		focusMaps = 'full',
 		lite = false
 	}: Props = $props();
-	const windowView = $derived(view === 'window');
+	// Which view is on screen. It lags `view` by half a fade: a switch dims the screen, cuts, and
+	// brightens again, as a display changing feeds would (a glide between the two read badly).
+	// svelte-ignore state_referenced_locally
+	let windowView = $state(view === 'window');
 
 	const MOONS = Object.entries(GONHIRRIM_MOONS);
 	const SUN_REACH = 0.7 * D;
@@ -201,15 +204,16 @@
 	const offset = new THREE.Vector3();
 
 	// --- The ship, in orbit round a body ----------------------------------------------------
-	// A low orbit, tilted a little, so out of the window the body's limb curves across the lower
-	// part of the view and day and night pass below as the ship goes round.
-	/** Orbit radius in body radii: low enough that the surface fills the lower part of the view. */
-	const SHIP_ORBIT = 1.3;
-	/** Seconds per orbit at 1×. */
-	const SHIP_PERIOD = 150;
+	// A high orbit, tilted a little: out of the window most of the body's disc shows below, its
+	// limb curving across the view, and day and night pass slowly beneath as the ship goes round.
+	// Lower, the surface filled the view as a smooth, close-up blur; higher, it shows as a world.
+	/** Orbit radius in body radii. */
+	const SHIP_ORBIT = 2.2;
+	/** Seconds per orbit at 1×: slow enough to feel like drifting, not flying. */
+	const SHIP_PERIOD = 1200;
 	const SHIP_TILT = 0.35;
-	/** How far below the horizon of travel the window looks, so the limb sits low in the view. */
-	const PITCH = 0.56;
+	/** How far below the direction of travel the window looks, so the limb sits low in the view. */
+	const PITCH = 1.1;
 	const WINDOW_FOV = 60;
 	const CHART_FOV = 45;
 	let shipAngle = 0;
@@ -251,7 +255,7 @@
 			if (!from || !windowView) return;
 			const k = (Math.PI / el.clientHeight) * 0.8;
 			lookYaw = THREE.MathUtils.clamp(lookYaw + (e.clientX - from.x) * k, -1.6, 1.6);
-			lookPitch = THREE.MathUtils.clamp(lookPitch + (e.clientY - from.y) * k, -0.5, 0.9);
+			lookPitch = THREE.MathUtils.clamp(lookPitch + (e.clientY - from.y) * k, -0.9, 0.6);
 			from = { x: e.clientX, y: e.clientY };
 		};
 		const end = () => (from = null);
@@ -264,31 +268,49 @@
 			window.removeEventListener('pointerup', end);
 		};
 	});
-	// Moving between chart and window: the camera glides from one to the other.
-	let viewBlend = 1;
-	const viewFromPos = new THREE.Vector3();
-	const viewFromQuat = new THREE.Quaternion();
-	let viewFromFov = CHART_FOV;
+	// Moving between chart and window: fade the picture out, cut, and fade it in.
 	const windowQuat = new THREE.Quaternion();
 	const m4 = new THREE.Matrix4();
 	const ORIGIN = new THREE.Vector3();
-	let shownView: 'chart' | 'window' = 'chart';
+	const FADE = 0.28;
+	let cut: ReturnType<typeof setTimeout> | undefined;
+	function fade(to: number, seconds: number) {
+		const el = renderer.domElement;
+		el.style.transition = `opacity ${seconds}s ease`;
+		el.style.opacity = String(to);
+	}
+	onMount(() => {
+		// The first frame fades in, too, rather than appearing mid-load.
+		fade(0, 0);
+		requestAnimationFrame(() => fade(1, 0.6));
+		return () => clearTimeout(cut);
+	});
 	$effect(() => {
-		if (!camera || !controls || view === shownView) return;
-		shownView = view;
-		lookYaw = 0;
-		lookPitch = 0;
-		viewFromPos.copy(camera.position);
-		viewFromQuat.copy(camera.quaternion);
-		viewFromFov = camera.fov;
-		viewBlend = 0;
-		if (!windowView) {
-			// Back to the chart, at the body the ship is round: fly out from the window to it.
-			focus = ship;
-			startCam.copy(camera.position);
-			startTarget.copy(camera.position).add(new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion));
-			blend = 0;
-		}
+		const toWindow = view === 'window';
+		if (!camera || !controls || toWindow === windowView) return;
+		clearTimeout(cut);
+		fade(0, FADE);
+		cut = setTimeout(() => {
+			lookYaw = 0;
+			lookPitch = 0;
+			windowView = toWindow;
+			if (!toWindow && camera && controls) {
+				// Back on the chart, at the body the ship is round, seen from beyond the ship.
+				focus = ship;
+				refs[ship]?.getWorldPosition(goal);
+				startCam.copy(shipAt).sub(goal).normalize().multiplyScalar(RADIUS[ship] * 5).add(goal);
+				startTarget.copy(goal);
+				camera.position.copy(startCam);
+				controls.target.copy(goal);
+				camera.lookAt(goal);
+				camera.fov = CHART_FOV;
+				camera.updateProjectionMatrix();
+				last.copy(goal);
+				haveSun = false;
+				blend = 1;
+			}
+			fade(1, 0.5);
+		}, FADE * 1000);
 	});
 	/** Out of the window: the camera at the ship, looking along its path and down at the limb. */
 	function windowPose(out: THREE.Quaternion) {
@@ -316,24 +338,17 @@
 		const placed = placeShip(delta);
 		if (windowView) {
 			if (!placed) return;
-			windowPose(windowQuat);
-			viewBlend = Math.min(1, viewBlend + delta / 2.2);
-			const e = viewBlend * viewBlend * (3 - 2 * viewBlend);
-			camera.position.lerpVectors(viewFromPos, shipAt, e);
-			camera.quaternion.slerpQuaternions(viewFromQuat, windowQuat, e);
-			camera.fov = THREE.MathUtils.lerp(viewFromFov, WINDOW_FOV, e);
-			camera.updateProjectionMatrix();
+			camera.position.copy(shipAt);
+			camera.quaternion.copy(windowPose(windowQuat));
+			if (camera.fov !== WINDOW_FOV) {
+				camera.fov = WINDOW_FOV;
+				camera.updateProjectionMatrix();
+			}
 			// Keep the controls' target just ahead, so they don't yank the camera when the chart
 			// returns.
 			controls.target.copy(camera.position).add(new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion));
 			if (hidden.length) hidden = [];
 			return;
-		}
-		if (camera.fov !== CHART_FOV) {
-			viewBlend = Math.min(1, viewBlend + delta / 1.8);
-			camera.fov = THREE.MathUtils.lerp(viewFromFov, CHART_FOV, viewBlend * viewBlend * (3 - 2 * viewBlend));
-			if (viewBlend >= 1) camera.fov = CHART_FOV;
-			camera.updateProjectionMatrix();
 		}
 		const body = focus ? refs[focus] : null;
 		if (body) body.getWorldPosition(goal);
@@ -433,13 +448,13 @@
 </T.PerspectiveCamera>
 <StarField count={lite ? 3000 : 5000} />
 
-<!-- The ship, on the chart: a marker where it orbits. Tap it to look at the body it's round. -->
+<!-- The ship, on the chart: a small, quiet marker where it orbits, shown only with the labels
+     (with them off, the view is left to nature). Tap it to look at the body it's round. -->
 <T.Group bind:ref={shipMarker}>
-	{#if !windowView}
+	{#if !windowView && labels}
 		<HTML center zIndexRange={[21, 0]}>
-			<button class="ship" class:bare={!labels} onclick={() => (focus = ship)} aria-label="The Kontularien">
-				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L19 20 L12 16 L5 20 Z" /></svg>
-				{#if focus !== ship}<span>Kontularien</span>{/if}
+			<button class="ship" onclick={() => (focus = ship)} aria-label="The Kontularien">
+				<i></i><span>Kontularien</span>
 			</button>
 		</HTML>
 	{/if}
@@ -615,33 +630,30 @@
 	}
 	/* Labels off: nothing shows, but the finger-sized target stays. */
 	.tag.bare .ring,
-	.tag.bare .name,
-	.ship.bare span {
+	.tag.bare .name {
 		opacity: 0;
 	}
 	.ship {
 		display: flex;
-		flex-direction: column-reverse;
 		align-items: center;
-		gap: 2px;
-		padding: 6px;
+		gap: 5px;
+		padding: 8px;
 		border: 0;
 		background: none;
-		color: #4de8e0;
-		font: 500 9px/1 var(--font-mono, ui-monospace, monospace);
-		letter-spacing: 0.1em;
+		color: rgba(77, 232, 224, 0.7);
+		font: 500 8.5px/1 var(--font-mono, ui-monospace, monospace);
+		letter-spacing: 0.12em;
 		text-transform: uppercase;
-		text-shadow: 0 0 3px #000, 0 0 6px #000;
+		text-shadow: 0 0 3px #000;
 		cursor: pointer;
-		/* The chevron's point sits on the ship. */
-		transform: translateY(calc(-50% + 8px));
+		/* The dot sits on the ship; the name trails off to its right. */
+		transform: translateX(calc(50% - 11px));
 	}
-	.ship svg {
-		width: 16px;
-		height: 16px;
-		fill: #4de8e033;
-		stroke: currentColor;
-		stroke-width: 1.8;
-		filter: drop-shadow(0 0 3px #4de8e0);
+	.ship i {
+		width: 5px;
+		height: 5px;
+		border-radius: 50%;
+		background: currentColor;
+		box-shadow: 0 0 0 1px #000;
 	}
 </style>
