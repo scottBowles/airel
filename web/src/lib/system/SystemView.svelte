@@ -61,6 +61,13 @@
 		focusMaps = 'full',
 		lite = false
 	}: Props = $props();
+	/**
+	 * How fast the system's clock runs at 1×. The periods in the layout (Magmus's year a minute)
+	 * suit watching orbits sped up; at 1× everything turns at a fifteenth of that, so out of the
+	 * window the world below and the sun above move calmly. Faster is a button away.
+	 */
+	const TIME_SCALE = 1 / 15;
+	const clock = $derived(rate * TIME_SCALE);
 	// Which view is on screen. It lags `view` by half a fade: a switch dims the screen, cuts, and
 	// brightens again, as a display changing feeds would (a glide between the two read badly).
 	// svelte-ignore state_referenced_locally
@@ -209,8 +216,8 @@
 	// Lower, the surface filled the view as a smooth, close-up blur; higher, it shows as a world.
 	/** Orbit radius in body radii. */
 	const SHIP_ORBIT = 2.2;
-	/** Seconds per orbit at 1×: slow enough to feel like drifting, not flying. */
-	const SHIP_PERIOD = 1200;
+	/** Seconds per orbit on the layout's clock (15 minutes at 1×). */
+	const SHIP_PERIOD = 60;
 	const SHIP_TILT = 0.35;
 	/** How far below the direction of travel the window looks, so the limb sits low in the view. */
 	const PITCH = 1.1;
@@ -229,7 +236,7 @@
 	const orbitBasisY = new THREE.Vector3().crossVectors(orbitNormal, orbitBasisX).normalize();
 	/** The ship's place this frame: round its body, in the tilted orbit's plane. */
 	function placeShip(delta: number) {
-		shipAngle += ((Math.PI * 2) / SHIP_PERIOD) * delta * rate;
+		shipAngle += ((Math.PI * 2) / SHIP_PERIOD) * delta * clock;
 		const body = refs[ship];
 		if (!body) return false;
 		body.getWorldPosition(shipBody);
@@ -244,7 +251,7 @@
 	// Looking round out of the window: drag to turn the view (yaw, pitch), within limits.
 	let lookYaw = 0;
 	let lookPitch = 0;
-	const { renderer } = useThrelte();
+	const { renderer, dom } = useThrelte();
 	onMount(() => {
 		const el = renderer.domElement;
 		let from: { x: number; y: number } | null = null;
@@ -275,7 +282,8 @@
 	const FADE = 0.28;
 	let cut: ReturnType<typeof setTimeout> | undefined;
 	function fade(to: number, seconds: number) {
-		const el = renderer.domElement;
+		// The whole view, labels too, not just the canvas.
+		const el = dom;
 		el.style.transition = `opacity ${seconds}s ease`;
 		el.style.opacity = String(to);
 	}
@@ -295,17 +303,14 @@
 			lookPitch = 0;
 			windowView = toWindow;
 			if (!toWindow && camera && controls) {
-				// Back on the chart, at the body the ship is round, seen from beyond the ship.
-				focus = ship;
-				refs[ship]?.getWorldPosition(goal);
-				startCam.copy(shipAt).sub(goal).normalize().multiplyScalar(RADIUS[ship] * 5).add(goal);
-				startTarget.copy(goal);
-				camera.position.copy(startCam);
-				controls.target.copy(goal);
-				camera.lookAt(goal);
+				// The chart is a display, not a view out: it comes up on the whole system, with
+				// the ship a marker on it, wherever the camera was out of the window.
+				focus = null;
+				camera.position.copy(homeCam(startCam));
+				controls.target.copy(HOME_TARGET);
+				camera.lookAt(HOME_TARGET);
 				camera.fov = CHART_FOV;
 				camera.updateProjectionMatrix();
-				last.copy(goal);
 				haveSun = false;
 				blend = 1;
 			}
@@ -323,7 +328,7 @@
 	}
 
 	useTask((delta) => {
-		s += ((Math.PI * 2) / CHROMIUM_PERIOD) * delta * rate;
+		s += ((Math.PI * 2) / CHROMIUM_PERIOD) * delta * clock;
 		if (chromium) {
 			chromium.position.set(...figureEight(s));
 			// Its night side faces away from both suns' light together, as the camera reckons it,
@@ -475,14 +480,14 @@
 
 {#each PLANETS as p, i (p.slug)}
 	{@const sun = sunAt(p.sun)}
-	<Orbit position={sun} period={period(p.distance)} phase={(p.phase * Math.PI) / 180} tilt={p.tilt} {rate}>
+	<Orbit position={sun} period={period(p.distance)} phase={(p.phase * Math.PI) / 180} tilt={p.tilt} rate={clock}>
 		<T.LineLoop geometry={rings[i]} material={p.sun === 'yellow' ? yellowLine : redLine} visible={!windowView} />
 		<T.Group bind:ref={refs[p.slug]} position={[p.distance * D, 0, 0]}>
 			{#if p.slug === 'didymus'}
 				<!-- The twins circle each other, each keeping its break face to the other. -->
-				<Orbit period={200} {rate}>
+				<Orbit period={200} rate={clock}>
 					{#key size('didymus-prime')}
-						<Planet {rate}
+						<Planet rate={clock}
 							slug="didymus-prime"
 							maps={size('didymus-prime')}
 							position={[-0.75 * SIZE, 0, 0]}
@@ -496,18 +501,18 @@
 						/>
 					{/key}
 					{#key size('didymus')}
-						<Planet {rate} slug="didymus" maps={size('didymus')} position={[1.05 * SIZE, 0, 0]} {...looks(DIDYMUS)} nightLights {sun} face={-90} />
+						<Planet rate={clock} slug="didymus" maps={size('didymus')} position={[1.05 * SIZE, 0, 0]} {...looks(DIDYMUS)} nightLights {sun} face={-90} />
 					{/key}
 				</Orbit>
 			{:else if p.slug === 'gonhirrim'}
 				{#key size('gonhirrim')}
-					<Planet {rate} slug="gonhirrim" maps={size('gonhirrim')} {...looks(p.look, 1)} {sun} face={40} spin={0.006} />
+					<Planet rate={clock} slug="gonhirrim" maps={size('gonhirrim')} {...looks(p.look, 1)} {sun} face={40} spin={0.006} />
 				{/key}
 				{#each MOONS as [slug, m] (slug)}
-					<Orbit period={m.orbit!.period} phase={m.orbit!.phase} tilt={m.orbit!.tilt} {rate}>
+					<Orbit period={m.orbit!.period} phase={m.orbit!.phase} tilt={m.orbit!.tilt} rate={clock}>
 						<T.Group bind:ref={refs[slug]} position={[m.orbit!.distance, 0, 0]}>
 							{#key size(slug)}
-								<Planet {rate} {slug} maps={size(slug)} {...looks(m, 1)} nightLights {sun} face={90} pins={pinsFor(slug)} {onpin} />
+								<Planet rate={clock} {slug} maps={size(slug)} {...looks(m, 1)} nightLights {sun} face={90} pins={pinsFor(slug)} {onpin} />
 							{/key}
 							{#if inGonhirrim}{@render label(slug, m.name, 'moon')}{/if}
 						</T.Group>
@@ -515,7 +520,7 @@
 				{/each}
 			{:else}
 				{#key size(p.slug)}
-					<Planet {rate}
+					<Planet rate={clock}
 						slug={p.slug}
 						maps={size(p.slug)}
 						{...looks(p.look)}
@@ -529,9 +534,9 @@
 					/>
 				{/key}
 				{#if p.slug === 'hyang-wan'}
-					<Orbit period={HYANG_WAN_MOON.orbit!.period} phase={HYANG_WAN_MOON.orbit!.phase} tilt={HYANG_WAN_MOON.orbit!.tilt} {rate}>
+					<Orbit period={HYANG_WAN_MOON.orbit!.period} phase={HYANG_WAN_MOON.orbit!.phase} tilt={HYANG_WAN_MOON.orbit!.tilt} rate={clock}>
 						<T.Group bind:ref={refs['hyang-wan-moon']} position={[HYANG_WAN_MOON.orbit!.distance * SIZE, 0, 0]}>
-							<Planet {rate} slug="hyang-wan-moon" maps="far" {...looks(HYANG_WAN_MOON)} face={90} {sun} />
+							<Planet rate={clock} slug="hyang-wan-moon" maps="far" {...looks(HYANG_WAN_MOON)} face={90} {sun} />
 						</T.Group>
 					</Orbit>
 				{/if}
@@ -546,7 +551,7 @@
 <T.Group bind:ref={chromium}>
 	<T.Group bind:ref={refs.chromium}>
 		{#key size('chromium')}
-			<Planet {rate} slug="chromium" maps={size('chromium')} {...looks(CHROMIUM)} sun={chromiumSun} spin={0.003} />
+			<Planet rate={clock} slug="chromium" maps={size('chromium')} {...looks(CHROMIUM)} sun={chromiumSun} spin={0.003} />
 		{/key}
 		{@render label('chromium', 'Chromium')}
 	</T.Group>
@@ -555,7 +560,7 @@
 <!-- The belt, between the suns and nearer the Yellow one, with Hielo in it. It orbits nothing. -->
 <T.Group bind:ref={refs.hielo} position={HIELO_AT}>
 	{#key size('hielo')}
-		<Planet {rate} slug="hielo" maps={size('hielo')} {...looks(HIELO)} nightLights sun={YELLOW_AT} face={-160} spin={0.002} />
+		<Planet rate={clock} slug="hielo" maps={size('hielo')} {...looks(HIELO)} nightLights sun={YELLOW_AT} face={-160} spin={0.002} />
 	{/key}
 	{@render label('hielo', 'Hielo')}
 </T.Group>
@@ -568,7 +573,7 @@
 	count={lite ? 3500 : 9000}
 	size={[0.02, 0.3]}
 	dust={lite ? 1500 : 2500}
-	{rate}
+	rate={clock}
 	clear={[{ at: HIELO_AT, radius: 3, shield: true }]}
 />
 

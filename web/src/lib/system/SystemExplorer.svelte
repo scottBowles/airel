@@ -5,6 +5,7 @@
 	// the chart (the system from outside) and the window (out of the ship, in orbit). On a phone it loads smaller maps
 	// and fewer belt rocks, as the full set can run the phone out of GPU memory.
 	import { Canvas } from '@threlte/core';
+	import { untrack } from 'svelte';
 	import { NeutralToneMapping } from 'three';
 	import type { MapSize } from './assets';
 	import { GONHIRRIM_MOONS } from './bodies';
@@ -60,8 +61,8 @@
 	const RATES = [
 		{ rate: 0, label: 'Pause' },
 		{ rate: 1, label: '1×' },
-		{ rate: 5, label: '5×' },
-		{ rate: 20, label: '20×' }
+		{ rate: 10, label: '10×' },
+		{ rate: 100, label: '100×' }
 	];
 
 	let rate = $state(1);
@@ -73,6 +74,14 @@
 	const current = $derived(ALL.find((b) => b.id === focus));
 	const shipAt = $derived(ALL.find((b) => b.id === ship));
 	const outside = $derived(view === 'window');
+	// Window to chart is a cut between two different things, a view out and a display, so the
+	// chart powers up like a screen as it comes on (over the view's own fade out and in).
+	let boots = $state(0);
+	let lastView = untrack(() => view);
+	$effect(() => {
+		if (view === 'chart' && lastView === 'window') boots++;
+		lastView = view;
+	});
 
 	function go(id: string | null) {
 		view = 'chart';
@@ -91,6 +100,9 @@
 	<Canvas toneMapping={NeutralToneMapping} dpr={[1, phone ? 1.5 : 2]}>
 		<SystemView {rate} bind:focus {labels} {view} {ship} focusMaps={mapsInFocus} lite={phone} onpin={(p) => (selected = p)} />
 	</Canvas>
+	{#key boots}
+		{#if boots}<div class="boot" aria-hidden="true"></div>{/if}
+	{/key}
 
 	<header class="title">
 		{#if outside}
@@ -148,7 +160,11 @@
 		<button type="button" class="btn unfold" onclick={() => (folded = false)} aria-label="Show controls">Controls</button>
 	{:else}
 		<nav class="bar" aria-label="Controls">
-			<button type="button" class="btn primary" onclick={() => (menu = !menu)} aria-expanded={menu}>Go to…</button>
+			<!-- Go to looks at a place on the chart. Out of the window there's only what's outside:
+			     going somewhere else would be the ship's own course, a later step. -->
+			{#if !outside}
+				<button type="button" class="btn primary" onclick={() => (menu = !menu)} aria-expanded={menu}>Go to…</button>
+			{/if}
 			{#if focus && !outside}
 				<button type="button" class="btn" onclick={() => go(null)}>Overview</button>
 			{/if}
@@ -183,6 +199,68 @@
 		color: var(--ink);
 		font: 13px/1.4 var(--font-mono, ui-monospace, 'SFMono-Regular', Menlo, monospace);
 		-webkit-tap-highlight-color: transparent;
+	}
+	.boot {
+		position: absolute;
+		inset: 0;
+		z-index: 25;
+		pointer-events: none;
+		background: repeating-linear-gradient(to bottom, rgba(77, 232, 224, 0.07) 0 1px, transparent 1px 3px);
+		opacity: 0;
+		animation: boot 1.3s linear forwards;
+	}
+	/* The power-on line: a dot that runs out across the screen, then opens to fill it. */
+	.boot::before {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 50%;
+		height: 2px;
+		margin-top: -1px;
+		background: #bffcf8;
+		box-shadow: 0 0 12px 2px #4de8e0;
+		transform: scaleX(0);
+		animation: boot-line 1.3s ease-out forwards;
+	}
+	@keyframes boot {
+		0%,
+		20% {
+			opacity: 0;
+		}
+		24% {
+			opacity: 1;
+		}
+		60% {
+			opacity: 0.8;
+		}
+		100% {
+			opacity: 0;
+		}
+	}
+	@keyframes boot-line {
+		0%,
+		21% {
+			transform: scaleX(0);
+			opacity: 1;
+		}
+		34% {
+			transform: scaleX(1) scaleY(1);
+			opacity: 1;
+		}
+		52% {
+			transform: scaleX(1) scaleY(600);
+			opacity: 0;
+		}
+		100% {
+			transform: scaleX(1) scaleY(600);
+			opacity: 0;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.boot {
+			display: none;
+		}
 	}
 	.btn {
 		font: 500 13px/1 inherit;
