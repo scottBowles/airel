@@ -14,6 +14,7 @@
 	import AsteroidBelt from './AsteroidBelt.svelte';
 	import { CHROMIUM, DIDYMUS, DIDYMUS_PRIME, GONHIRRIM_MOONS, HIELO, HYANG_WAN_MOON, type BodyLook } from './bodies';
 	import type { Pin } from './geo';
+	import { layoutLabels, type LabelInput, type Placement } from './labels';
 	import {
 		BELT,
 		CHROMIUM_PERIOD,
@@ -105,6 +106,11 @@
 
 	// Each focusable body's group, to follow it.
 	const refs: Record<string, THREE.Group | undefined> = $state({});
+	// Each planet's tilted axis (the group its globe turns in), for the ship's orbit round it.
+	const axes: Record<string, THREE.Group | undefined> = {};
+	const DEG = Math.PI / 180;
+	/** Turns per second of the layout's clock. */
+	const spinOf = (p: (typeof PLANETS)[number]) => (p.tidal ? 0 : p.day ? 1 / p.day : 0.003);
 
 	// Places on the body in focus (Didymus: Prime's).
 	let pins = $state<Pin[]>([]);
@@ -231,15 +237,25 @@
 	const ahead = new THREE.Vector3();
 	const side = new THREE.Vector3();
 	const lookGoal = new THREE.Vector3();
-	const orbitNormal = new THREE.Vector3(0, 1, 0).applyAxisAngle(new THREE.Vector3(1, 0, 0), SHIP_TILT);
-	const orbitBasisX = new THREE.Vector3(1, 0, 0);
-	const orbitBasisY = new THREE.Vector3().crossVectors(orbitNormal, orbitBasisX).normalize();
+	// The ship's orbit is set by the body's own axis, a little inclined to its equator, so it
+	// keeps the same relation to the world below whichever way that axis leans.
+	const orbitNormal = new THREE.Vector3();
+	const orbitBasisX = new THREE.Vector3();
+	const orbitBasisY = new THREE.Vector3();
+	const axisQuat = new THREE.Quaternion();
+	const Z = new THREE.Vector3(0, 0, 1);
 	/** The ship's place this frame: round its body, in the tilted orbit's plane. */
 	function placeShip(delta: number) {
 		shipAngle += ((Math.PI * 2) / SHIP_PERIOD) * delta * clock;
 		const body = refs[ship];
 		if (!body) return false;
 		body.getWorldPosition(shipBody);
+		orbitNormal.set(0, 1, 0);
+		const axis = axes[ship];
+		if (axis) orbitNormal.applyQuaternion(axis.getWorldQuaternion(axisQuat));
+		orbitBasisX.crossVectors(orbitNormal, Z).normalize();
+		orbitNormal.applyAxisAngle(orbitBasisX, SHIP_TILT);
+		orbitBasisY.crossVectors(orbitNormal, orbitBasisX).normalize();
 		const r = RADIUS[ship] * SHIP_ORBIT;
 		shipAt
 			.copy(shipBody)
@@ -328,6 +344,12 @@
 	}
 
 	useTask((delta) => {
+		// A planet with its own day doesn't turn with its orbit: undo its orbit's turn, so it
+		// keeps its axis pointing one way in space and turns only by its day.
+		for (const p of PLANETS) {
+			const g = refs[p.slug];
+			if (p.day && g?.parent) g.rotation.y = -g.parent.rotation.y;
+		}
 		s += ((Math.PI * 2) / CHROMIUM_PERIOD) * delta * clock;
 		if (chromium) {
 			chromium.position.set(...figureEight(s));
@@ -386,6 +408,7 @@
 		last.copy(goal);
 		haveSun = !!body && sunward(focus!, goal, sunLast);
 		hideLabels();
+		layoutTags();
 	}, { stage: followStage });
 
 	// Labels hidden: the followed body's own (it's in plain view) and any behind it.
@@ -415,6 +438,68 @@
 		if (next.join() !== hidden.join()) hidden = next;
 	}
 
+	// Names on the chart, each put beside its body where it overlaps no other name or body's
+	// mark (a body near enough fills more than its ring, so its disc is kept clear too). A name
+	// with nowhere to go hides; its ring stays, and hovering it, or focusing the body, shows it.
+	const TAG_H = 13;
+	const isMoon = (slug: string) => MOONS.some(([s]) => s === slug);
+	/** First choice goes first: the body in focus, the suns, the planets, then the rest. */
+	const tagOrder = $derived(
+		[
+			...(focus ? [focus] : []),
+			'yellow',
+			'red',
+			...PLANETS.map((p) => p.slug),
+			'chromium',
+			'hielo',
+			...(inGonhirrim ? MOONS.map(([s]) => s) : [])
+		].filter((slug, i, all) => all.indexOf(slug) === i)
+	);
+	const tagWidth: Record<string, number> = $state({});
+	let tagPlace = $state<Record<string, Placement>>({});
+	const tagScreen = new THREE.Vector3();
+	function layoutTags() {
+		if (windowView || !labels || !camera) return;
+		const { width, height } = viewport.current;
+		if (!width || !height) return;
+		const perPx = height / 2 / Math.tan((camera.fov * DEG) / 2);
+		const slugs: string[] = [];
+		const items: LabelInput[] = [];
+		const add = (slug: string, at: THREE.Vector3, ring: number, radius: number) => {
+			tagScreen.copy(at).project(camera!);
+			if (tagScreen.z > 1 || Math.abs(tagScreen.x) > 1.1 || Math.abs(tagScreen.y) > 1.1) return;
+			const disc = (radius / at.distanceTo(camera!.position)) * perPx;
+			slugs.push(slug);
+			items.push({
+				x: ((tagScreen.x + 1) / 2) * width,
+				y: ((1 - tagScreen.y) / 2) * height,
+				w: tagWidth[slug] || 80,
+				h: TAG_H,
+				r: Math.max(ring, disc) + 1
+			});
+		};
+		for (const slug of tagOrder) {
+			const g = refs[slug];
+			if (!g || hidden.includes(slug)) continue;
+			add(slug, g.getWorldPosition(labelAt), isMoon(slug) ? 5 : 9, RADIUS[slug] ?? 0);
+		}
+		add('ship', shipAt, 4, 0);
+		const laid = layoutLabels(items, { width, height });
+		const next: Record<string, Placement> = {};
+		slugs.forEach((slug, i) => (next[slug] = laid[i]));
+		const same = (a: Placement | undefined, b: Placement | undefined) =>
+			a && b ? a.dx === b.dx && a.dy === b.dy : a === b;
+		const keys = new Set([...Object.keys(next), ...Object.keys(tagPlace)]);
+		if ([...keys].some((k) => !same(next[k], tagPlace[k]))) tagPlace = next;
+	}
+	/** Where a name sits, from its mark's centre; unplaced yet, to the right. */
+	function tagStyle(slug: string, ring: number) {
+		const p = tagPlace[slug];
+		const dx = p ? p.dx : ring + 6;
+		const dy = p ? p.dy : -TAG_H / 2;
+		return `left: calc(50% + ${dx}px); top: calc(50% + ${dy}px)`;
+	}
+
 	function onkeydown(e: KeyboardEvent) {
 		if (e.key === 'Escape') focus = null;
 	}
@@ -437,7 +522,12 @@
 			class:bare={!labels}
 			onclick={() => (focus = slug)}
 		>
-			<span class="ring"></span><span class="name">{name}</span>
+			<span class="ring"></span><span
+				class="name"
+				class:hidden={tagPlace[slug] === null}
+				style={tagStyle(slug, kind === 'moon' ? 5 : 9)}
+				bind:clientWidth={tagWidth[slug]}>{name}</span
+			>
 		</button>
 	</HTML>
 {/snippet}
@@ -459,7 +549,9 @@
 	{#if !windowView && labels}
 		<HTML center zIndexRange={[21, 0]}>
 			<button class="ship" onclick={() => (focus = ship)} aria-label="The Kontularien">
-				<i></i><span>Kontularien</span>
+				<i></i><span class:hidden={tagPlace.ship === null} style={tagStyle('ship', 4)} bind:clientWidth={tagWidth.ship}
+					>Kontularien</span
+				>
 			</button>
 		</HTML>
 	{/if}
@@ -506,7 +598,9 @@
 				</Orbit>
 			{:else if p.slug === 'gonhirrim'}
 				{#key size('gonhirrim')}
-					<Planet rate={clock} slug="gonhirrim" maps={size('gonhirrim')} {...looks(p.look, 1)} {sun} face={40} spin={0.006} />
+					<T.Group bind:ref={axes.gonhirrim} rotation.z={-(p.axis ?? 0) * DEG}>
+						<Planet rate={clock} slug="gonhirrim" maps={size('gonhirrim')} {...looks(p.look, 1)} {sun} face={40} spin={spinOf(p)} />
+					</T.Group>
 				{/key}
 				{#each MOONS as [slug, m] (slug)}
 					<Orbit period={m.orbit!.period} phase={m.orbit!.phase} tilt={m.orbit!.tilt} rate={clock}>
@@ -520,6 +614,7 @@
 				{/each}
 			{:else}
 				{#key size(p.slug)}
+					<T.Group bind:ref={axes[p.slug]} rotation.z={-(p.axis ?? 0) * DEG}>
 					<Planet rate={clock}
 						slug={p.slug}
 						maps={size(p.slug)}
@@ -528,10 +623,11 @@
 						detail={focus === p.slug && (p.slug === 'terran' || p.slug === 'genussa') ? 1 : 0}
 						{sun}
 						face={p.tidal ? 90 : 0}
-						spin={p.tidal ? 0 : 0.003}
+						spin={spinOf(p)}
 						pins={pinsFor(p.slug)}
 						{onpin}
 					/>
+					</T.Group>
 				{/key}
 				{#if p.slug === 'hyang-wan'}
 					<Orbit period={HYANG_WAN_MOON.orbit!.period} phase={HYANG_WAN_MOON.orbit!.phase} tilt={HYANG_WAN_MOON.orbit!.tilt} rate={clock}>
@@ -590,8 +686,7 @@
 		text-shadow: 0 0 3px #000, 0 0 6px #000;
 		cursor: pointer;
 		white-space: nowrap;
-		/* The ring sits on the body; the name hangs to its right. */
-		transform: translateX(calc(50% - 9px));
+		position: relative;
 		opacity: 0.85;
 	}
 	.tag:hover,
@@ -627,6 +722,23 @@
 		width: 10px;
 		height: 10px;
 	}
+	/* The ring sits on the body; the name is placed round it (layoutTags). */
+	.tag .name,
+	.ship span {
+		position: absolute;
+		height: 13px;
+		line-height: 13px;
+		white-space: nowrap;
+	}
+	.tag .name.hidden,
+	.ship span.hidden {
+		visibility: hidden;
+	}
+	.tag:hover .name,
+	.tag.on .name {
+		visibility: visible;
+		z-index: 1;
+	}
 	.tag.on .ring {
 		opacity: 0;
 	}
@@ -651,8 +763,8 @@
 		text-transform: uppercase;
 		text-shadow: 0 0 3px #000;
 		cursor: pointer;
-		/* The dot sits on the ship; the name trails off to its right. */
-		transform: translateX(calc(50% - 11px));
+		/* The dot sits on the ship, in the middle of a finger-sized target. */
+		position: relative;
 	}
 	.ship i {
 		width: 5px;
