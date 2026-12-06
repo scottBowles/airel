@@ -2,15 +2,19 @@
 	// The whole system: both suns, the planets on their orbits, the belt with Hielo, Chromium on
 	// its figure-eight. Each body has a label to click; clicking flies the camera to it and follows
 	// it round its orbit. Layout and speeds are in layout.ts.
+	//
+	// Two ways to look: the chart (the system from outside, the ship a marker on it) and the window
+	// (out of the ship, parked in orbit round a body: its surface below, the sky beyond).
 	import { T, useStage, useTask, useThrelte } from '@threlte/core';
 	import { HTML, OrbitControls } from '@threlte/extras';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import * as THREE from 'three';
 	import type { OrbitControls as Controls } from 'three/examples/jsm/controls/OrbitControls.js';
 	import { mapUrl, type MapSize } from './assets';
 	import AsteroidBelt from './AsteroidBelt.svelte';
 	import { CHROMIUM, DIDYMUS, DIDYMUS_PRIME, GONHIRRIM_MOONS, HIELO, HYANG_WAN_MOON, type BodyLook } from './bodies';
 	import type { Pin } from './geo';
+	import { layoutLabels, type LabelInput, type Placement } from './labels';
 	import {
 		BELT,
 		CHROMIUM_PERIOD,
@@ -36,14 +40,39 @@
 		rate?: number;
 		/** The body the camera follows (its slug), or null for the overview. */
 		focus?: string | null;
-		showPins?: boolean;
+		/** Names on bodies and places. Off for a clean view: bodies can still be tapped. */
+		labels?: boolean;
+		/** 'chart': the system from outside. 'window': out of the ship's window. */
+		view?: 'chart' | 'window';
+		/** The body the ship is in orbit round (its slug). */
+		ship?: string;
 		onpin?: (pin: Pin) => void;
 		/** Map size for the body in focus: full, or mid on a phone (full maps can crash it). */
 		focusMaps?: MapSize;
 		/** For phones: fewer belt rocks, dust and stars. */
 		lite?: boolean;
 	};
-	let { rate = 1, focus = $bindable(null), showPins = true, onpin, focusMaps = 'full', lite = false }: Props = $props();
+	let {
+		rate = 1,
+		focus = $bindable(null),
+		labels = true,
+		view = 'chart',
+		ship = 'magmus',
+		onpin,
+		focusMaps = 'full',
+		lite = false
+	}: Props = $props();
+	/**
+	 * How fast the system's clock runs at 1×. The periods in the layout (Magmus's year a minute)
+	 * suit watching orbits sped up; at 1× everything turns at a fifteenth of that, so out of the
+	 * window the world below and the sun above move calmly. Faster is a button away.
+	 */
+	const TIME_SCALE = 1 / 15;
+	const clock = $derived(rate * TIME_SCALE);
+	// Which view is on screen. It lags `view` by half a fade: a switch dims the screen, cuts, and
+	// brightens again, as a display changing feeds would (a glide between the two read badly).
+	// svelte-ignore state_referenced_locally
+	let windowView = $state(view === 'window');
 
 	const MOONS = Object.entries(GONHIRRIM_MOONS);
 	const SUN_REACH = 0.7 * D;
@@ -77,6 +106,11 @@
 
 	// Each focusable body's group, to follow it.
 	const refs: Record<string, THREE.Group | undefined> = $state({});
+	// Each planet's tilted axis (the group its globe turns in), for the ship's orbit round it.
+	const axes: Record<string, THREE.Group | undefined> = {};
+	const DEG = Math.PI / 180;
+	/** Turns per second of the layout's clock. */
+	const spinOf = (p: (typeof PLANETS)[number]) => (p.tidal ? 0 : p.day ? 1 / p.day : 0.003);
 
 	// Places on the body in focus (Didymus: Prime's).
 	let pins = $state<Pin[]>([]);
@@ -91,9 +125,13 @@
 				if (slug === now) pins = d.pins;
 			});
 	});
-	const pinsFor = (slug: string) => (showPins && (focus === slug || (focus === 'didymus' && slug === 'didymus-prime')) ? pins : []);
-	/** Small maps for every body but the one in focus. */
-	const size = (slug: string): MapSize => (focus === slug || (focus === 'didymus' && slug === 'didymus-prime') ? focusMaps : 'far');
+	const pinsFor = (slug: string) =>
+		labels && !windowView && (focus === slug || (focus === 'didymus' && slug === 'didymus-prime')) ? pins : [];
+	/** Small maps for every body but the one in focus (or, out of the window, the one below). */
+	const size = (slug: string): MapSize => {
+		const near = windowView ? ship : focus;
+		return near === slug || (near === 'didymus' && slug === 'didymus-prime') ? focusMaps : 'far';
+	};
 
 	// Chromium runs its figure-eight; its "sun" (for the night side) blends both (see the task).
 	let chromium = $state<THREE.Group>();
@@ -178,8 +216,141 @@
 	let haveSun = false;
 	const offset = new THREE.Vector3();
 
+	// --- The ship, in orbit round a body ----------------------------------------------------
+	// A high orbit, tilted a little: out of the window most of the body's disc shows below, its
+	// limb curving across the view, and day and night pass slowly beneath as the ship goes round.
+	// Lower, the surface filled the view as a smooth, close-up blur; higher, it shows as a world.
+	/** Orbit radius in body radii. */
+	const SHIP_ORBIT = 2.2;
+	/** Seconds per orbit on the layout's clock (15 minutes at 1×). */
+	const SHIP_PERIOD = 60;
+	const SHIP_TILT = 0.35;
+	/** How far below the direction of travel the window looks, so the limb sits low in the view. */
+	const PITCH = 1.1;
+	const WINDOW_FOV = 60;
+	const CHART_FOV = 45;
+	let shipAngle = 0;
+	let shipMarker = $state<THREE.Group>();
+	const shipAt = new THREE.Vector3();
+	const shipBody = new THREE.Vector3();
+	const down = new THREE.Vector3();
+	const ahead = new THREE.Vector3();
+	const side = new THREE.Vector3();
+	const lookGoal = new THREE.Vector3();
+	// The ship's orbit is set by the body's own axis, a little inclined to its equator, so it
+	// keeps the same relation to the world below whichever way that axis leans.
+	const orbitNormal = new THREE.Vector3();
+	const orbitBasisX = new THREE.Vector3();
+	const orbitBasisY = new THREE.Vector3();
+	const axisQuat = new THREE.Quaternion();
+	const Z = new THREE.Vector3(0, 0, 1);
+	/** The ship's place this frame: round its body, in the tilted orbit's plane. */
+	function placeShip(delta: number) {
+		shipAngle += ((Math.PI * 2) / SHIP_PERIOD) * delta * clock;
+		const body = refs[ship];
+		if (!body) return false;
+		body.getWorldPosition(shipBody);
+		orbitNormal.set(0, 1, 0);
+		const axis = axes[ship];
+		if (axis) orbitNormal.applyQuaternion(axis.getWorldQuaternion(axisQuat));
+		orbitBasisX.crossVectors(orbitNormal, Z).normalize();
+		orbitNormal.applyAxisAngle(orbitBasisX, SHIP_TILT);
+		orbitBasisY.crossVectors(orbitNormal, orbitBasisX).normalize();
+		const r = RADIUS[ship] * SHIP_ORBIT;
+		shipAt
+			.copy(shipBody)
+			.addScaledVector(orbitBasisX, r * Math.cos(shipAngle))
+			.addScaledVector(orbitBasisY, r * Math.sin(shipAngle));
+		shipMarker?.position.copy(shipAt);
+		return true;
+	}
+	// Looking round out of the window: drag to turn the view (yaw, pitch), within limits.
+	let lookYaw = 0;
+	let lookPitch = 0;
+	const { renderer, dom } = useThrelte();
+	onMount(() => {
+		const el = renderer.domElement;
+		let from: { x: number; y: number } | null = null;
+		const start = (e: PointerEvent) => {
+			if (windowView) from = { x: e.clientX, y: e.clientY };
+		};
+		const move = (e: PointerEvent) => {
+			if (!from || !windowView) return;
+			const k = (Math.PI / el.clientHeight) * 0.8;
+			lookYaw = THREE.MathUtils.clamp(lookYaw + (e.clientX - from.x) * k, -1.6, 1.6);
+			lookPitch = THREE.MathUtils.clamp(lookPitch + (e.clientY - from.y) * k, -0.9, 0.6);
+			from = { x: e.clientX, y: e.clientY };
+		};
+		const end = () => (from = null);
+		el.addEventListener('pointerdown', start);
+		window.addEventListener('pointermove', move);
+		window.addEventListener('pointerup', end);
+		return () => {
+			el.removeEventListener('pointerdown', start);
+			window.removeEventListener('pointermove', move);
+			window.removeEventListener('pointerup', end);
+		};
+	});
+	// Moving between chart and window: fade the picture out, cut, and fade it in.
+	const windowQuat = new THREE.Quaternion();
+	const m4 = new THREE.Matrix4();
+	const ORIGIN = new THREE.Vector3();
+	const FADE = 0.28;
+	let cut: ReturnType<typeof setTimeout> | undefined;
+	function fade(to: number, seconds: number) {
+		// The whole view, labels too, not just the canvas.
+		const el = dom;
+		el.style.transition = `opacity ${seconds}s ease`;
+		el.style.opacity = String(to);
+	}
+	onMount(() => {
+		// The first frame fades in, too, rather than appearing mid-load.
+		fade(0, 0);
+		requestAnimationFrame(() => fade(1, 0.6));
+		return () => clearTimeout(cut);
+	});
+	$effect(() => {
+		const toWindow = view === 'window';
+		if (!camera || !controls || toWindow === windowView) return;
+		clearTimeout(cut);
+		fade(0, FADE);
+		cut = setTimeout(() => {
+			lookYaw = 0;
+			lookPitch = 0;
+			windowView = toWindow;
+			if (!toWindow && camera && controls) {
+				// The chart is a display, not a view out: it comes up on the whole system, with
+				// the ship a marker on it, wherever the camera was out of the window.
+				focus = null;
+				camera.position.copy(homeCam(startCam));
+				controls.target.copy(HOME_TARGET);
+				camera.lookAt(HOME_TARGET);
+				camera.fov = CHART_FOV;
+				camera.updateProjectionMatrix();
+				haveSun = false;
+				blend = 1;
+			}
+			fade(1, 0.5);
+		}, FADE * 1000);
+	});
+	/** Out of the window: the camera at the ship, looking along its path and down at the limb. */
+	function windowPose(out: THREE.Quaternion) {
+		down.copy(shipBody).sub(shipAt).normalize();
+		ahead.crossVectors(orbitNormal, down).normalize(); // direction of travel
+		side.crossVectors(ahead, down).normalize();
+		lookGoal.copy(ahead).applyAxisAngle(side, PITCH + lookPitch).applyAxisAngle(down, -lookYaw).normalize();
+		m4.lookAt(ORIGIN, lookGoal, side.copy(down).negate());
+		return out.setFromRotationMatrix(m4);
+	}
+
 	useTask((delta) => {
-		s += ((Math.PI * 2) / CHROMIUM_PERIOD) * delta * rate;
+		// A planet with its own day doesn't turn with its orbit: undo its orbit's turn, so it
+		// keeps its axis pointing one way in space and turns only by its day.
+		for (const p of PLANETS) {
+			const g = refs[p.slug];
+			if (p.day && g?.parent) g.rotation.y = -g.parent.rotation.y;
+		}
+		s += ((Math.PI * 2) / CHROMIUM_PERIOD) * delta * clock;
 		if (chromium) {
 			chromium.position.set(...figureEight(s));
 			// Its night side faces away from both suns' light together, as the camera reckons it,
@@ -191,6 +362,21 @@
 			}
 		}
 		if (!camera || !controls) return;
+		const placed = placeShip(delta);
+		if (windowView) {
+			if (!placed) return;
+			camera.position.copy(shipAt);
+			camera.quaternion.copy(windowPose(windowQuat));
+			if (camera.fov !== WINDOW_FOV) {
+				camera.fov = WINDOW_FOV;
+				camera.updateProjectionMatrix();
+			}
+			// Keep the controls' target just ahead, so they don't yank the camera when the chart
+			// returns.
+			controls.target.copy(camera.position).add(new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion));
+			if (hidden.length) hidden = [];
+			return;
+		}
 		const body = focus ? refs[focus] : null;
 		if (body) body.getWorldPosition(goal);
 		else goal.copy(HOME_TARGET);
@@ -222,6 +408,7 @@
 		last.copy(goal);
 		haveSun = !!body && sunward(focus!, goal, sunLast);
 		hideLabels();
+		layoutTags();
 	}, { stage: followStage });
 
 	// Labels hidden: the followed body's own (it's in plain view) and any behind it.
@@ -251,6 +438,68 @@
 		if (next.join() !== hidden.join()) hidden = next;
 	}
 
+	// Names on the chart, each put beside its body where it overlaps no other name or body's
+	// mark (a body near enough fills more than its ring, so its disc is kept clear too). A name
+	// with nowhere to go hides; its ring stays, and hovering it, or focusing the body, shows it.
+	const TAG_H = 13;
+	const isMoon = (slug: string) => MOONS.some(([s]) => s === slug);
+	/** First choice goes first: the body in focus, the suns, the planets, then the rest. */
+	const tagOrder = $derived(
+		[
+			...(focus ? [focus] : []),
+			'yellow',
+			'red',
+			...PLANETS.map((p) => p.slug),
+			'chromium',
+			'hielo',
+			...(inGonhirrim ? MOONS.map(([s]) => s) : [])
+		].filter((slug, i, all) => all.indexOf(slug) === i)
+	);
+	const tagWidth: Record<string, number> = $state({});
+	let tagPlace = $state<Record<string, Placement>>({});
+	const tagScreen = new THREE.Vector3();
+	function layoutTags() {
+		if (windowView || !labels || !camera) return;
+		const { width, height } = viewport.current;
+		if (!width || !height) return;
+		const perPx = height / 2 / Math.tan((camera.fov * DEG) / 2);
+		const slugs: string[] = [];
+		const items: LabelInput[] = [];
+		const add = (slug: string, at: THREE.Vector3, ring: number, radius: number) => {
+			tagScreen.copy(at).project(camera!);
+			if (tagScreen.z > 1 || Math.abs(tagScreen.x) > 1.1 || Math.abs(tagScreen.y) > 1.1) return;
+			const disc = (radius / at.distanceTo(camera!.position)) * perPx;
+			slugs.push(slug);
+			items.push({
+				x: ((tagScreen.x + 1) / 2) * width,
+				y: ((1 - tagScreen.y) / 2) * height,
+				w: tagWidth[slug] || 80,
+				h: TAG_H,
+				r: Math.max(ring, disc) + 1
+			});
+		};
+		for (const slug of tagOrder) {
+			const g = refs[slug];
+			if (!g || hidden.includes(slug)) continue;
+			add(slug, g.getWorldPosition(labelAt), isMoon(slug) ? 5 : 9, RADIUS[slug] ?? 0);
+		}
+		add('ship', shipAt, 4, 0);
+		const laid = layoutLabels(items, { width, height });
+		const next: Record<string, Placement> = {};
+		slugs.forEach((slug, i) => (next[slug] = laid[i]));
+		const same = (a: Placement | undefined, b: Placement | undefined) =>
+			a && b ? a.dx === b.dx && a.dy === b.dy : a === b;
+		const keys = new Set([...Object.keys(next), ...Object.keys(tagPlace)]);
+		if ([...keys].some((k) => !same(next[k], tagPlace[k]))) tagPlace = next;
+	}
+	/** Where a name sits, from its mark's centre; unplaced yet, to the right. */
+	function tagStyle(slug: string, ring: number) {
+		const p = tagPlace[slug];
+		const dx = p ? p.dx : ring + 6;
+		const dy = p ? p.dy : -TAG_H / 2;
+		return `left: calc(50% + ${dx}px); top: calc(50% + ${dy}px)`;
+	}
+
 	function onkeydown(e: KeyboardEvent) {
 		if (e.key === 'Escape') focus = null;
 	}
@@ -266,8 +515,19 @@
 
 {#snippet label(slug: string, name: string, kind = 'planet')}
 	<HTML center zIndexRange={[20, 0]}>
-		<button class="tag tag-{kind}" class:on={focus === slug} class:gone={hidden.includes(slug)} onclick={() => (focus = slug)}>
-			<span class="ring"></span><span class="name">{name}</span>
+		<button
+			class="tag tag-{kind}"
+			class:on={focus === slug}
+			class:gone={hidden.includes(slug) || windowView}
+			class:bare={!labels}
+			onclick={() => (focus = slug)}
+		>
+			<span class="ring"></span><span
+				class="name"
+				class:hidden={tagPlace[slug] === null}
+				style={tagStyle(slug, kind === 'moon' ? 5 : 9)}
+				bind:clientWidth={tagWidth[slug]}>{name}</span
+			>
 		</button>
 	</HTML>
 {/snippet}
@@ -276,13 +536,29 @@
 	<OrbitControls
 		bind:ref={controls}
 		enableDamping
+		enabled={!windowView}
 		minDistance={focus ? RADIUS[focus] * 1.3 : 20}
 		maxDistance={2500}
 	/>
 </T.PerspectiveCamera>
 <StarField count={lite ? 3000 : 5000} />
+
+<!-- The ship, on the chart: a small, quiet marker where it orbits, shown only with the labels
+     (with them off, the view is left to nature). Tap it to look at the body it's round. -->
+<T.Group bind:ref={shipMarker}>
+	{#if !windowView && labels}
+		<HTML center zIndexRange={[21, 0]}>
+			<button class="ship" onclick={() => (focus = ship)} aria-label="The Kontularien">
+				<i></i><span class:hidden={tagPlace.ship === null} style={tagStyle('ship', 4)} bind:clientWidth={tagWidth.ship}
+					>Kontularien</span
+				>
+			</button>
+		</HTML>
+	{/if}
+</T.Group>
 <T.AmbientLight intensity={0.05} />
 
+<!-- Orbit lines are the chart's: out of the window there are none. -->
 <!-- The suns: each light fades out before it reaches the other sun's inner planets, so a planet
      is lit mostly by its own sun; those between the suns catch some of both. -->
 <T.Group bind:ref={refs.yellow} position={YELLOW_AT}>
@@ -296,14 +572,14 @@
 
 {#each PLANETS as p, i (p.slug)}
 	{@const sun = sunAt(p.sun)}
-	<Orbit position={sun} period={period(p.distance)} phase={(p.phase * Math.PI) / 180} tilt={p.tilt} {rate}>
-		<T.LineLoop geometry={rings[i]} material={p.sun === 'yellow' ? yellowLine : redLine} />
+	<Orbit position={sun} period={period(p.distance)} phase={(p.phase * Math.PI) / 180} tilt={p.tilt} rate={clock}>
+		<T.LineLoop geometry={rings[i]} material={p.sun === 'yellow' ? yellowLine : redLine} visible={!windowView} />
 		<T.Group bind:ref={refs[p.slug]} position={[p.distance * D, 0, 0]}>
 			{#if p.slug === 'didymus'}
 				<!-- The twins circle each other, each keeping its break face to the other. -->
-				<Orbit period={200} {rate}>
+				<Orbit period={200} rate={clock}>
 					{#key size('didymus-prime')}
-						<Planet {rate}
+						<Planet rate={clock}
 							slug="didymus-prime"
 							maps={size('didymus-prime')}
 							position={[-0.75 * SIZE, 0, 0]}
@@ -317,18 +593,20 @@
 						/>
 					{/key}
 					{#key size('didymus')}
-						<Planet {rate} slug="didymus" maps={size('didymus')} position={[1.05 * SIZE, 0, 0]} {...looks(DIDYMUS)} nightLights {sun} face={-90} />
+						<Planet rate={clock} slug="didymus" maps={size('didymus')} position={[1.05 * SIZE, 0, 0]} {...looks(DIDYMUS)} nightLights {sun} face={-90} />
 					{/key}
 				</Orbit>
 			{:else if p.slug === 'gonhirrim'}
 				{#key size('gonhirrim')}
-					<Planet {rate} slug="gonhirrim" maps={size('gonhirrim')} {...looks(p.look, 1)} {sun} face={40} spin={0.006} />
+					<T.Group bind:ref={axes.gonhirrim} rotation.z={-(p.axis ?? 0) * DEG}>
+						<Planet rate={clock} slug="gonhirrim" maps={size('gonhirrim')} {...looks(p.look, 1)} {sun} face={40} spin={spinOf(p)} />
+					</T.Group>
 				{/key}
 				{#each MOONS as [slug, m] (slug)}
-					<Orbit period={m.orbit!.period} phase={m.orbit!.phase} tilt={m.orbit!.tilt} {rate}>
+					<Orbit period={m.orbit!.period} phase={m.orbit!.phase} tilt={m.orbit!.tilt} rate={clock}>
 						<T.Group bind:ref={refs[slug]} position={[m.orbit!.distance, 0, 0]}>
 							{#key size(slug)}
-								<Planet {rate} {slug} maps={size(slug)} {...looks(m, 1)} nightLights {sun} face={90} pins={pinsFor(slug)} {onpin} />
+								<Planet rate={clock} {slug} maps={size(slug)} {...looks(m, 1)} nightLights {sun} face={90} pins={pinsFor(slug)} {onpin} />
 							{/key}
 							{#if inGonhirrim}{@render label(slug, m.name, 'moon')}{/if}
 						</T.Group>
@@ -336,7 +614,8 @@
 				{/each}
 			{:else}
 				{#key size(p.slug)}
-					<Planet {rate}
+					<T.Group bind:ref={axes[p.slug]} rotation.z={-(p.axis ?? 0) * DEG}>
+					<Planet rate={clock}
 						slug={p.slug}
 						maps={size(p.slug)}
 						{...looks(p.look)}
@@ -344,15 +623,16 @@
 						detail={focus === p.slug && (p.slug === 'terran' || p.slug === 'genussa') ? 1 : 0}
 						{sun}
 						face={p.tidal ? 90 : 0}
-						spin={p.tidal ? 0 : 0.003}
+						spin={spinOf(p)}
 						pins={pinsFor(p.slug)}
 						{onpin}
 					/>
+					</T.Group>
 				{/key}
 				{#if p.slug === 'hyang-wan'}
-					<Orbit period={HYANG_WAN_MOON.orbit!.period} phase={HYANG_WAN_MOON.orbit!.phase} tilt={HYANG_WAN_MOON.orbit!.tilt} {rate}>
+					<Orbit period={HYANG_WAN_MOON.orbit!.period} phase={HYANG_WAN_MOON.orbit!.phase} tilt={HYANG_WAN_MOON.orbit!.tilt} rate={clock}>
 						<T.Group bind:ref={refs['hyang-wan-moon']} position={[HYANG_WAN_MOON.orbit!.distance * SIZE, 0, 0]}>
-							<Planet {rate} slug="hyang-wan-moon" maps="far" {...looks(HYANG_WAN_MOON)} face={90} {sun} />
+							<Planet rate={clock} slug="hyang-wan-moon" maps="far" {...looks(HYANG_WAN_MOON)} face={90} {sun} />
 						</T.Group>
 					</Orbit>
 				{/if}
@@ -363,11 +643,11 @@
 {/each}
 
 <!-- Chromium, the dark planet, on its figure-eight round both suns. -->
-<T.LineLoop geometry={chromiumPath} material={chromiumLine} />
+<T.LineLoop geometry={chromiumPath} material={chromiumLine} visible={!windowView} />
 <T.Group bind:ref={chromium}>
 	<T.Group bind:ref={refs.chromium}>
 		{#key size('chromium')}
-			<Planet {rate} slug="chromium" maps={size('chromium')} {...looks(CHROMIUM)} sun={chromiumSun} spin={0.003} />
+			<Planet rate={clock} slug="chromium" maps={size('chromium')} {...looks(CHROMIUM)} sun={chromiumSun} spin={0.003} />
 		{/key}
 		{@render label('chromium', 'Chromium')}
 	</T.Group>
@@ -376,7 +656,7 @@
 <!-- The belt, between the suns and nearer the Yellow one, with Hielo in it. It orbits nothing. -->
 <T.Group bind:ref={refs.hielo} position={HIELO_AT}>
 	{#key size('hielo')}
-		<Planet {rate} slug="hielo" maps={size('hielo')} {...looks(HIELO)} nightLights sun={YELLOW_AT} face={-160} spin={0.002} />
+		<Planet rate={clock} slug="hielo" maps={size('hielo')} {...looks(HIELO)} nightLights sun={YELLOW_AT} face={-160} spin={0.002} />
 	{/key}
 	{@render label('hielo', 'Hielo')}
 </T.Group>
@@ -389,7 +669,7 @@
 	count={lite ? 3500 : 9000}
 	size={[0.02, 0.3]}
 	dust={lite ? 1500 : 2500}
-	{rate}
+	rate={clock}
 	clear={[{ at: HIELO_AT, radius: 3, shield: true }]}
 />
 
@@ -406,8 +686,7 @@
 		text-shadow: 0 0 3px #000, 0 0 6px #000;
 		cursor: pointer;
 		white-space: nowrap;
-		/* The ring sits on the body; the name hangs to its right. */
-		transform: translateX(calc(50% - 9px));
+		position: relative;
 		opacity: 0.85;
 	}
 	.tag:hover,
@@ -443,10 +722,55 @@
 		width: 10px;
 		height: 10px;
 	}
+	/* The ring sits on the body; the name is placed round it (layoutTags). */
+	.tag .name,
+	.ship span {
+		position: absolute;
+		height: 13px;
+		line-height: 13px;
+		white-space: nowrap;
+	}
+	.tag .name.hidden,
+	.ship span.hidden {
+		visibility: hidden;
+	}
+	.tag:hover .name,
+	.tag.on .name {
+		visibility: visible;
+		z-index: 1;
+	}
 	.tag.on .ring {
 		opacity: 0;
 	}
 	.tag.gone {
 		visibility: hidden;
+	}
+	/* Labels off: nothing shows, but the finger-sized target stays. */
+	.tag.bare .ring,
+	.tag.bare .name {
+		opacity: 0;
+	}
+	.ship {
+		display: flex;
+		align-items: center;
+		gap: 5px;
+		padding: 8px;
+		border: 0;
+		background: none;
+		color: rgba(77, 232, 224, 0.7);
+		font: 500 8.5px/1 var(--font-mono, ui-monospace, monospace);
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		text-shadow: 0 0 3px #000;
+		cursor: pointer;
+		/* The dot sits on the ship, in the middle of a finger-sized target. */
+		position: relative;
+	}
+	.ship i {
+		width: 5px;
+		height: 5px;
+		border-radius: 50%;
+		background: currentColor;
+		box-shadow: 0 0 0 1px #000;
 	}
 </style>

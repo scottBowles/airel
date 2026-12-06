@@ -50,4 +50,16 @@ describe('layoutLabels', () => {
 		expect(placed[0]).not.toBeNull();
 		expect(placed.some((p) => p === null)).toBe(true);
 	});
+
+	it('keeps a label clear of a large mark', () => {
+		// A body 40px across: the label must start outside its disc.
+		const [p] = layoutLabels([{ x: 100, y: 100, w: 50, h: 12, r: 20 }]);
+		expect(p!.dx).toBeGreaterThanOrEqual(20);
+	});
+
+	it('keeps labels on screen when given its size', () => {
+		// At the right edge, the label goes to the left of its dot.
+		const [p] = layoutLabels([{ x: 290, y: 100, w: 60, h: 12 }], { width: 300, height: 200 });
+		expect(p!.dx).toBeLessThan(0);
+	});
 });

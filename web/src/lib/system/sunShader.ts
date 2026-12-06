@@ -105,26 +105,47 @@ void main(){
   gl_FragColor = vec4(col, 1.0);
 }`;
 
+// The corona is worked out per pixel from the angle between that pixel's ray and the sun's
+// centre, measured against the angle the sun's disc fills from here. A flat camera-facing disc
+// drifted off the sphere towards the screen's edges, where the wide lens stretches the sphere
+// but not the quad, so the glow showed as a second, larger layer behind it. Measured as an
+// angle, the corona meets the disc wherever it is on screen, and from any distance.
 const coronaVertex = /* glsl */ `
-varying vec2 vUv;
+uniform float uRadius; uniform float uInner;
+varying vec3 vRay;
+varying vec3 vCentre;
 void main(){
-  vUv = uv*2.0-1.0;
-  // Billboard: keep the quad facing the camera.
-  vec4 mv = modelViewMatrix * vec4(0.0,0.0,0.0,1.0);
-  vec3 scale = vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), 1.0);
-  mv.xy += position.xy * scale.xy;
-  gl_Position = projectionMatrix * mv;
+  vec3 centre = (modelMatrix * vec4(0.0,0.0,0.0,1.0)).xyz;
+  vec3 toCam = normalize(cameraPosition - centre);
+  vec3 sideA = normalize(cross(abs(toCam.y) < 0.99 ? vec3(0.0,1.0,0.0) : vec3(1.0,0.0,0.0), toCam));
+  vec3 sideB = cross(toCam, sideA);
+  // A quad across the sun, facing the camera, big enough to hold the corona from up close too.
+  float d = max(distance(cameraPosition, centre), uRadius * 1.001);
+  float edge = asin(uRadius / d);
+  float reach = d * tan(min(edge / uInner, 1.4));
+  vec3 world = centre + (sideA * position.x + sideB * position.y) * reach;
+  vRay = world - cameraPosition;
+  vCentre = centre - cameraPosition;
+  gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }`;
 
 const coronaFragment = /* glsl */ `
 uniform float uTime; uniform float uSpeed; uniform float uFlares; uniform float uInner;
-uniform vec3 uGlow;
-varying vec2 vUv;
+uniform vec3 uGlow; uniform float uRadius;
+varying vec3 vRay;
+varying vec3 vCentre;
 ${NOISE}
 void main(){
-  float r = length(vUv);
+  vec3 c = normalize(vCentre);
+  vec3 ray = normalize(vRay);
+  float edge = asin(min(uRadius / length(vCentre), 1.0));
+  // Distance from the centre in corona units: uInner at the disc's edge, 1 at the corona's.
+  float r = acos(clamp(dot(ray, c), -1.0, 1.0)) / edge * uInner;
   if (r > 1.0) discard;
-  float a = atan(vUv.y, vUv.x);
+  // Angle round the centre, in a frame fixed to the world, so the streamers don't spin as you turn.
+  vec3 sideA = normalize(cross(abs(c.y) < 0.99 ? vec3(0.0,1.0,0.0) : vec3(1.0,0.0,0.0), c));
+  vec3 sideB = cross(c, sideA);
+  float a = atan(dot(ray, sideB), dot(ray, sideA));
   float t = uTime * uSpeed;
   // Radial falloff from the sun's edge (uInner, in quad units) outwards.
   float d = max(r - uInner*0.985, 0.0) / (1.0 - uInner);
@@ -154,8 +175,13 @@ export function sunSurfaceMaterial(look: SunLook): THREE.ShaderMaterial {
 	});
 }
 
-/** Corona drawn on a camera-facing quad `size` times the sun's radius across. */
-export function sunCoronaMaterial(look: SunLook, size: number): THREE.ShaderMaterial {
+/** Corona reaching `size` times the sun's radius out; put it on a unit quad at the sun's centre.
+ * `radius` is the sun's radius in the world. */
+export function sunCoronaMaterial(
+	look: SunLook,
+	size: number,
+	radius: number
+): THREE.ShaderMaterial {
 	return new THREE.ShaderMaterial({
 		vertexShader: coronaVertex,
 		fragmentShader: coronaFragment,
@@ -167,6 +193,7 @@ export function sunCoronaMaterial(look: SunLook, size: number): THREE.ShaderMate
 			uSpeed: { value: look.speed },
 			uFlares: { value: look.flares },
 			uInner: { value: 1 / size },
+			uRadius: { value: radius },
 			uGlow: { value: new THREE.Color(...look.glow) }
 		}
 	});

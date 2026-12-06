@@ -1,9 +1,11 @@
 <script lang="ts">
 	// The whole system as a page: the 3D view, plus controls that work on a phone. A bar along
 	// the bottom (time, overview, places), a menu of every body, and a readout for a tapped
-	// place. The controls fold away to leave just the view. On a phone it loads smaller maps
+	// place. The controls fold away to leave just the view. A switch in the corner moves between
+	// the chart (the system from outside) and the window (out of the ship, in orbit). On a phone it loads smaller maps
 	// and fewer belt rocks, as the full set can run the phone out of GPU memory.
 	import { Canvas } from '@threlte/core';
+	import { untrack } from 'svelte';
 	import { NeutralToneMapping } from 'three';
 	import type { MapSize } from './assets';
 	import { GONHIRRIM_MOONS } from './bodies';
@@ -13,8 +15,12 @@
 	type Props = {
 		/** Map size for the body in focus. By default full, or mid on a phone. */
 		focusMaps?: MapSize;
+		/** The chart, or the view out of the ship's window. */
+		view?: 'chart' | 'window';
+		/** The body the ship is in orbit round. */
+		ship?: string;
 	};
-	let { focusMaps }: Props = $props();
+	let { focusMaps, view = $bindable('chart'), ship = 'magmus' }: Props = $props();
 
 	// A phone or small tablet: a touch screen, or a narrow window.
 	const phone = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse), (max-width: 760px)').matches;
@@ -55,19 +61,30 @@
 	const RATES = [
 		{ rate: 0, label: 'Pause' },
 		{ rate: 1, label: '1×' },
-		{ rate: 5, label: '5×' },
-		{ rate: 20, label: '20×' }
+		{ rate: 10, label: '10×' },
+		{ rate: 100, label: '100×' }
 	];
 
 	let rate = $state(1);
 	let focus = $state<string | null>(null);
-	let showPins = $state(true);
+	let labels = $state(true);
 	let selected = $state<Pin | null>(null);
 	let menu = $state(false);
 	let folded = $state(false);
 	const current = $derived(ALL.find((b) => b.id === focus));
+	const shipAt = $derived(ALL.find((b) => b.id === ship));
+	const outside = $derived(view === 'window');
+	// Window to chart is a cut between two different things, a view out and a display, so the
+	// chart powers up like a screen as it comes on (over the view's own fade out and in).
+	let boots = $state(0);
+	let lastView = untrack(() => view);
+	$effect(() => {
+		if (view === 'chart' && lastView === 'window') boots++;
+		lastView = view;
+	});
 
 	function go(id: string | null) {
+		view = 'chart';
 		focus = id;
 		selected = null;
 		menu = false;
@@ -81,16 +98,31 @@
 
 <div class="explorer">
 	<Canvas toneMapping={NeutralToneMapping} dpr={[1, phone ? 1.5 : 2]}>
-		<SystemView {rate} bind:focus {showPins} focusMaps={mapsInFocus} lite={phone} onpin={(p) => (selected = p)} />
+		<SystemView {rate} bind:focus {labels} {view} {ship} focusMaps={mapsInFocus} lite={phone} onpin={(p) => (selected = p)} />
 	</Canvas>
+	{#key boots}
+		{#if boots}<div class="boot" aria-hidden="true"></div>{/if}
+	{/key}
 
 	<header class="title">
-		{#if current}
-			<button type="button" class="back" onclick={() => go(null)}>← System</button>
+		{#if outside}
+			<div class="kicker">Viewscreen</div>
+			<div class="name">In orbit · {shipAt?.name}</div>
+		{:else}
+			{#if current}
+				<button type="button" class="back" onclick={() => go(null)}>← System</button>
+			{/if}
+			<div class="kicker">{current ? current.group : 'The Airel system'}</div>
+			<div class="name">{current ? current.name : 'Overview'}</div>
 		{/if}
-		<div class="kicker">{current ? current.group : 'The Airel system'}</div>
-		<div class="name">{current ? current.name : 'Overview'}</div>
 	</header>
+
+	<div class="views" role="group" aria-label="View">
+		<button type="button" class:on={!outside} onclick={() => (view = 'chart')} aria-pressed={!outside}>Chart</button>
+		<button type="button" class:on={outside} onclick={() => ((view = 'window'), (menu = false), (selected = null))} aria-pressed={outside}>
+			View
+		</button>
+	</div>
 
 	<!-- Everything along the bottom stacks upward, whatever height the bar wraps to. -->
 	<div class="dock">
@@ -128,8 +160,12 @@
 		<button type="button" class="btn unfold" onclick={() => (folded = false)} aria-label="Show controls">Controls</button>
 	{:else}
 		<nav class="bar" aria-label="Controls">
-			<button type="button" class="btn primary" onclick={() => (menu = !menu)} aria-expanded={menu}>Go to…</button>
-			{#if focus}
+			<!-- Go to looks at a place on the chart. Out of the window there's only what's outside:
+			     going somewhere else would be the ship's own course, a later step. -->
+			{#if !outside}
+				<button type="button" class="btn primary" onclick={() => (menu = !menu)} aria-expanded={menu}>Go to…</button>
+			{/if}
+			{#if focus && !outside}
 				<button type="button" class="btn" onclick={() => go(null)}>Overview</button>
 			{/if}
 			<div class="rates" role="group" aria-label="Speed of time">
@@ -137,7 +173,9 @@
 					<button type="button" class="btn" class:on={rate === r.rate} onclick={() => (rate = r.rate)}>{r.label}</button>
 				{/each}
 			</div>
-			<label class="btn check"><input type="checkbox" bind:checked={showPins} /> Places</label>
+			{#if !outside}
+				<label class="btn check"><input type="checkbox" bind:checked={labels} /> Labels</label>
+			{/if}
 			<button type="button" class="btn" onclick={() => ((folded = true), (menu = false))} aria-label="Hide controls">Hide</button>
 		</nav>
 	{/if}
@@ -161,6 +199,68 @@
 		color: var(--ink);
 		font: 13px/1.4 var(--font-mono, ui-monospace, 'SFMono-Regular', Menlo, monospace);
 		-webkit-tap-highlight-color: transparent;
+	}
+	.boot {
+		position: absolute;
+		inset: 0;
+		z-index: 25;
+		pointer-events: none;
+		background: repeating-linear-gradient(to bottom, rgba(77, 232, 224, 0.07) 0 1px, transparent 1px 3px);
+		opacity: 0;
+		animation: boot 1.3s linear forwards;
+	}
+	/* The power-on line: a dot that runs out across the screen, then opens to fill it. */
+	.boot::before {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 50%;
+		height: 2px;
+		margin-top: -1px;
+		background: #bffcf8;
+		box-shadow: 0 0 12px 2px #4de8e0;
+		transform: scaleX(0);
+		animation: boot-line 1.3s ease-out forwards;
+	}
+	@keyframes boot {
+		0%,
+		20% {
+			opacity: 0;
+		}
+		24% {
+			opacity: 1;
+		}
+		60% {
+			opacity: 0.8;
+		}
+		100% {
+			opacity: 0;
+		}
+	}
+	@keyframes boot-line {
+		0%,
+		21% {
+			transform: scaleX(0);
+			opacity: 1;
+		}
+		34% {
+			transform: scaleX(1) scaleY(1);
+			opacity: 1;
+		}
+		52% {
+			transform: scaleX(1) scaleY(600);
+			opacity: 0;
+		}
+		100% {
+			transform: scaleX(1) scaleY(600);
+			opacity: 0;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.boot {
+			display: none;
+		}
 	}
 	.btn {
 		font: 500 13px/1 inherit;
@@ -195,12 +295,14 @@
 	}
 	/* Above the planets' labels (drawn in the view at z-index up to 20). */
 	.title,
-	.dock {
+	.dock,
+	.views {
 		z-index: 30;
 	}
+	/* --title-drop and --dock-lift make room for bars a page lays over the view. */
 	.title {
 		position: absolute;
-		top: max(12px, env(safe-area-inset-top, 0px));
+		top: calc(max(12px, env(safe-area-inset-top, 0px)) + var(--title-drop, 0px));
 		left: max(14px, env(safe-area-inset-left, 0px));
 		pointer-events: none;
 		text-shadow: 0 0 4px #000;
@@ -217,6 +319,32 @@
 		cursor: pointer;
 		text-shadow: inherit;
 	}
+	.views {
+		position: absolute;
+		top: calc(max(12px, env(safe-area-inset-top, 0px)) + var(--title-drop, 0px));
+		right: max(12px, env(safe-area-inset-right, 0px));
+		display: flex;
+		border: 1px solid var(--line);
+		border-radius: 6px;
+		background: var(--panel);
+		overflow: hidden;
+	}
+	.views button {
+		min-height: 36px;
+		padding: 0 12px;
+		border: 0;
+		background: none;
+		color: var(--dim);
+		font: 500 11px/1 inherit;
+		font-family: inherit;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		cursor: pointer;
+	}
+	.views button.on {
+		background: #e8b45a22;
+		color: var(--amber-hi);
+	}
 	.kicker {
 		font-size: 10.5px;
 		letter-spacing: 0.1em;
@@ -232,7 +360,7 @@
 		position: absolute;
 		left: max(12px, env(safe-area-inset-left, 0px));
 		right: max(12px, env(safe-area-inset-right, 0px));
-		bottom: max(12px, env(safe-area-inset-bottom, 0px));
+		bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + var(--dock-lift, 0px));
 		display: flex;
 		flex-direction: column;
 		align-items: center;
