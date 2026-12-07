@@ -26,38 +26,28 @@
 	const phone = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse), (max-width: 760px)').matches;
 	const mapsInFocus = $derived(focusMaps ?? (phone ? 'mid' : 'full'));
 
-	const GROUPS: { name: string; bodies: { id: string; name: string }[] }[] = [
-		{
-			name: 'Yellow Sun',
-			bodies: [
-				{ id: 'yellow', name: 'The Yellow Sun' },
-				{ id: 'magmus', name: 'Magmus' },
-				{ id: 'felucia', name: 'Felucia' },
-				{ id: 'terran', name: 'Terran' },
-				{ id: 'hyang-wan', name: 'Hyang Wan' },
-				{ id: 'gonhirrim', name: 'Gonhirrim' }
-			]
-		},
-		{ name: 'Moons of Gonhirrim', bodies: Object.entries(GONHIRRIM_MOONS).map(([id, m]) => ({ id, name: m.name })) },
-		{
-			name: 'Between the suns',
-			bodies: [
-				{ id: 'hielo', name: 'Hielo' },
-				{ id: 'chromium', name: 'Chromium' }
-			]
-		},
-		{
-			name: 'Red Sun',
-			bodies: [
-				{ id: 'red', name: 'The Red Sun' },
-				{ id: 'didymus', name: 'Didymus' },
-				{ id: 'janus', name: 'Janus' },
-				{ id: 'genussa', name: 'Genussa' },
-				{ id: 'mystra', name: 'Mystra' }
-			]
-		}
+	type Stop = { id: string; name: string; kicker: string; dot: number; tint: string; moons?: boolean; belt?: boolean };
+	/**
+	 * Every body, in the order of the line it lies along: from the Yellow Sun out, through the
+	 * belt, and in to the Red Sun. `dot` is its size on the route (px), `tint` its colour.
+	 */
+	const ROUTE: Stop[] = [
+		{ id: 'yellow', name: 'Yellow Sun', kicker: 'A sun', dot: 14, tint: '#ffd36b' },
+		{ id: 'magmus', name: 'Magmus', kicker: 'Yellow Sun', dot: 8, tint: '#ff8a3c' },
+		{ id: 'felucia', name: 'Felucia', kicker: 'Yellow Sun', dot: 9, tint: '#c9a36a' },
+		{ id: 'terran', name: 'Terran', kicker: 'Yellow Sun', dot: 10, tint: '#6aa6d8' },
+		{ id: 'hyang-wan', name: 'Hyang Wan', kicker: 'Yellow Sun', dot: 9, tint: '#c8b090' },
+		{ id: 'gonhirrim', name: 'Gonhirrim', kicker: 'Yellow Sun', dot: 13, tint: '#d0924e', moons: true },
+		{ id: 'hielo', name: 'Hielo', kicker: 'In the belt', dot: 7, tint: '#bfe3f0', belt: true },
+		{ id: 'chromium', name: 'Chromium', kicker: 'Between the suns', dot: 7, tint: '#9aa0aa' },
+		{ id: 'mystra', name: 'Mystra', kicker: 'Red Sun', dot: 9, tint: '#b79ae0' },
+		{ id: 'genussa', name: 'Genussa', kicker: 'Red Sun', dot: 10, tint: '#d99a70' },
+		{ id: 'janus', name: 'Janus', kicker: 'Red Sun', dot: 9, tint: '#e0b070' },
+		{ id: 'didymus', name: 'Didymus', kicker: 'Red Sun', dot: 7, tint: '#c98a62' },
+		{ id: 'red', name: 'Red Sun', kicker: 'A sun', dot: 14, tint: '#ff5a3a' }
 	];
-	const ALL = GROUPS.flatMap((g) => g.bodies.map((b) => ({ ...b, group: g.name })));
+	const MOON_STOPS = Object.entries(GONHIRRIM_MOONS).map(([id, m]) => ({ id, name: m.name, kicker: 'Moon of Gonhirrim' }));
+	const ALL = [...ROUTE, ...MOON_STOPS];
 	const RATES = [
 		{ rate: 0, label: 'Pause' },
 		{ rate: 1, label: '1×' },
@@ -71,15 +61,22 @@
 	let selected = $state<Pin | null>(null);
 	let menu = $state(false);
 	let folded = $state(false);
+	/** Gonhirrim's moons, folded out on the route: open while it or a moon is in focus. */
+	let moonsOpen = $state(false);
+	$effect(() => {
+		if (focus === 'gonhirrim' || MOON_STOPS.some((m) => m.id === focus)) moonsOpen = true;
+	});
 	const current = $derived(ALL.find((b) => b.id === focus));
 	const shipAt = $derived(ALL.find((b) => b.id === ship));
 	const outside = $derived(view === 'window');
-	// Window to chart is a cut between two different things, a view out and a display, so the
-	// chart powers up like a screen as it comes on (over the view's own fade out and in).
+	// Window and chart are two different things, a view out and a display, so the chart
+	// powers on and off like an old set (over SystemView's own dimming of the picture).
 	let boots = $state(0);
+	let offs = $state(0);
 	let lastView = untrack(() => view);
 	$effect(() => {
 		if (view === 'chart' && lastView === 'window') boots++;
+		if (view === 'window' && lastView === 'chart') offs++;
 		lastView = view;
 	});
 
@@ -104,19 +101,62 @@
 		<!-- Only on the chart: back out at the window, the scanlines are gone at once. -->
 		{#if boots && !outside}<div class="boot" aria-hidden="true"></div>{/if}
 	{/key}
+	{#key offs}
+		{#if offs && outside}<div class="off" aria-hidden="true"></div>{/if}
+	{/key}
 
 	<header class="title">
 		{#if outside}
 			<div class="kicker">Viewscreen</div>
 			<div class="name">In orbit · {shipAt?.name}</div>
 		{:else}
-			{#if current}
-				<button type="button" class="back" onclick={() => go(null)}>← System</button>
-			{/if}
-			<div class="kicker">{current ? current.group : 'The Airel system'}</div>
-			<div class="name">{current ? current.name : 'Overview'}</div>
+			<!-- Where you're looking is also where you change it: the name opens the route. -->
+			<div class="kicker">{current ? current.kicker : 'The Airel system'}</div>
+			<button type="button" class="name pick" onclick={() => (menu = !menu)} aria-expanded={menu} aria-haspopup="dialog">
+				{current ? current.name : 'Overview'}<span class="chev" aria-hidden="true"></span>
+			</button>
 		{/if}
 	</header>
+
+	{#if menu && !outside}
+		<div class="route-sheet" role="dialog" aria-label="Go to">
+			<div class="sheet-head">
+				<span>Go to</span>
+				<button type="button" class="close" onclick={() => (menu = false)}>Close</button>
+			</div>
+			<button type="button" class="stop whole" class:on={focus === null} onclick={() => go(null)}>
+				<span class="dot"><i class="system"></i></span>The whole system
+			</button>
+			<ol class="route">
+				{#each ROUTE as b (b.id)}
+					<li>
+						{#if b.belt}<div class="belt">· · the belt · ·</div>{/if}
+						<div class="row">
+							<button type="button" class="stop" class:on={focus === b.id} onclick={() => go(b.id)}>
+								<span class="dot"
+									><i style:width="{b.dot}px" style:height="{b.dot}px" style:background={b.tint} class:sun={b.kicker === 'A sun'}
+									></i></span
+								>{b.name}
+								{#if b.id === ship}<span class="here">◆ Ship</span>{/if}
+							</button>
+							{#if b.moons}
+								<button type="button" class="moons-toggle" aria-expanded={moonsOpen} onclick={() => (moonsOpen = !moonsOpen)}>
+									{MOON_STOPS.length} moons {moonsOpen ? '▴' : '▾'}
+								</button>
+							{/if}
+						</div>
+						{#if b.moons && moonsOpen}
+							<ol class="moons">
+								{#each MOON_STOPS as m (m.id)}
+									<li><button type="button" class="stop moon" class:on={focus === m.id} onclick={() => go(m.id)}>{m.name}</button></li>
+								{/each}
+							</ol>
+						{/if}
+					</li>
+				{/each}
+			</ol>
+		</div>
+	{/if}
 
 	<div class="views" role="group" aria-label="View">
 		<button type="button" class:on={!outside} onclick={() => (view = 'chart')} aria-pressed={!outside}>Chart</button>
@@ -127,24 +167,6 @@
 
 	<!-- Everything along the bottom stacks upward, whatever height the bar wraps to. -->
 	<div class="dock">
-	{#if menu}
-		<div class="sheet" role="dialog" aria-label="Bodies">
-			<div class="sheet-head">
-				<span>Go to</span>
-				<button type="button" class="btn" onclick={() => (menu = false)}>Close</button>
-			</div>
-			<button type="button" class="btn wide" class:on={focus === null} onclick={() => go(null)}>Overview of the system</button>
-			{#each GROUPS as g (g.name)}
-				<div class="group">{g.name}</div>
-				<div class="grid">
-					{#each g.bodies as b (b.id)}
-						<button type="button" class="btn" class:on={focus === b.id} onclick={() => go(b.id)}>{b.name}</button>
-					{/each}
-				</div>
-			{/each}
-		</div>
-	{/if}
-
 	{#if selected}
 		<aside class="readout">
 			<div class="kicker">{current?.name} · {selected.lat.toFixed(1)}°, {selected.lon.toFixed(1)}°</div>
@@ -161,14 +183,6 @@
 		<button type="button" class="btn unfold" onclick={() => (folded = false)} aria-label="Show controls">Controls</button>
 	{:else}
 		<nav class="bar" aria-label="Controls">
-			<!-- Go to looks at a place on the chart. Out of the window there's only what's outside:
-			     going somewhere else would be the ship's own course, a later step. -->
-			{#if !outside}
-				<button type="button" class="btn primary" onclick={() => (menu = !menu)} aria-expanded={menu}>Go to…</button>
-			{/if}
-			{#if focus && !outside}
-				<button type="button" class="btn" onclick={() => go(null)}>Overview</button>
-			{/if}
 			<div class="rates" role="group" aria-label="Speed of time">
 				{#each RATES as r (r.rate)}
 					<button type="button" class="btn" class:on={rate === r.rate} onclick={() => (rate = r.rate)}>{r.label}</button>
@@ -201,20 +215,23 @@
 		font: 13px/1.4 var(--font-mono, ui-monospace, 'SFMono-Regular', Menlo, monospace);
 		-webkit-tap-highlight-color: transparent;
 	}
-	/* The chart powering up, on the clock SystemView uses (7 s in all): black for 0.12 s, the
-	   line runs out across the screen by 0.45 s, opens to fill it by 0.95 s (the chart showing
-	   between its edges), and the scanlines stay a while, then slowly fade. */
-	.boot {
+	/* The chart powering up, on SystemView's clock (7 s in all): black, then a line runs out
+	   across the screen (0.12 to 0.45 s) and fades as the picture warms up behind it; the
+	   scanlines come on with the picture and stay a good while before slowly fading. */
+	.boot,
+	.off {
 		position: absolute;
 		inset: 0;
 		z-index: 25;
 		pointer-events: none;
+	}
+	.boot {
 		background: repeating-linear-gradient(to bottom, rgba(77, 232, 224, 0.08) 0 1px, transparent 1px 3px);
 		opacity: 0;
 		animation: boot 7s linear forwards;
 	}
 	.boot::before,
-	.boot::after {
+	.off::before {
 		content: '';
 		position: absolute;
 		left: 0;
@@ -222,36 +239,22 @@
 		top: 50%;
 		height: 2px;
 		margin-top: -1px;
-		background: rgba(170, 245, 240, 0.6);
+		background: rgba(170, 245, 240, 0.65);
 		box-shadow: 0 0 8px 1px rgba(77, 232, 224, 0.45);
 	}
-	/* The line: a point that runs out sideways. */
 	.boot::before {
 		transform: scaleX(0);
 		animation: boot-line 7s forwards;
 	}
-	/* Its two edges, parting to the top and bottom as the picture opens between them. */
-	.boot::after {
-		top: 50%;
-		bottom: 50%;
-		height: auto;
-		margin: 0;
-		background: none;
-		box-shadow: none;
-		border-top: 2px solid rgba(170, 245, 240, 0.6);
-		border-bottom: 2px solid rgba(170, 245, 240, 0.6);
-		opacity: 0;
-		animation: boot-edges 7s forwards;
-	}
 	@keyframes boot {
 		0%,
-		1.6% {
+		6% {
 			opacity: 0;
 		}
-		6.4% {
+		9% {
 			opacity: 1;
 		}
-		40% {
+		45% {
 			opacity: 0.85;
 		}
 		100% {
@@ -273,41 +276,43 @@
 			transform: scaleX(1);
 			opacity: 1;
 		}
-		8% {
-			opacity: 0;
-		}
+		10%,
 		100% {
 			transform: scaleX(1);
 			opacity: 0;
 		}
 	}
-	@keyframes boot-edges {
+	/* Switching off: as the picture flares out, a line holds across the middle and shrinks to a
+	   point, which fades; then the window. */
+	.off::before {
+		opacity: 0;
+		animation: off-line 0.52s forwards;
+	}
+	@keyframes off-line {
 		0%,
-		6.4% {
-			top: 50%;
-			bottom: 50%;
+		12% {
 			opacity: 0;
+			transform: scaleX(1);
+			animation-timing-function: ease-in;
 		}
-		6.5% {
-			top: 50%;
-			bottom: 50%;
-			opacity: 0.9;
-			animation-timing-function: ease-out;
+		22% {
+			opacity: 1;
+			transform: scaleX(1);
+			animation-timing-function: ease-in;
 		}
-		13.6% {
-			top: 0%;
-			bottom: 0%;
-			opacity: 0.45;
+		72% {
+			opacity: 1;
+			transform: scaleX(0.006);
 		}
-		17%,
+		95%,
 		100% {
-			top: 0%;
-			bottom: 0%;
 			opacity: 0;
+			transform: scaleX(0.006);
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.boot {
+		.boot,
+		.off {
 			display: none;
 		}
 	}
@@ -330,10 +335,7 @@
 		border-color: var(--amber);
 		color: var(--amber-hi);
 	}
-	.btn.primary {
-		border-color: var(--amber);
-		color: var(--amber-hi);
-	}
+
 	.btn:focus-visible {
 		outline: 2px solid var(--amber-hi);
 		outline-offset: 1px;
@@ -356,18 +358,7 @@
 		pointer-events: none;
 		text-shadow: 0 0 4px #000;
 	}
-	.back {
-		pointer-events: auto;
-		margin: -10px 0 4px -10px;
-		padding: 10px;
-		border: 0;
-		background: none;
-		color: var(--amber-hi);
-		font: 500 13px/1 inherit;
-		font-family: inherit;
-		cursor: pointer;
-		text-shadow: inherit;
-	}
+
 	.views {
 		position: absolute;
 		top: calc(max(12px, env(safe-area-inset-top, 0px)) + var(--title-drop, 0px));
@@ -436,42 +427,159 @@
 		align-self: flex-end;
 		opacity: 0.75;
 	}
-	.sheet {
-		width: min(520px, 100%);
-		max-height: 60vh;
+	/* The route: one list along the line of the system, dropping from the name at the top. */
+	.route-sheet {
+		position: absolute;
+		z-index: 31;
+		top: calc(max(12px, env(safe-area-inset-top, 0px)) + var(--title-drop, 0px) + 56px);
+		left: max(10px, env(safe-area-inset-left, 0px));
+		width: min(360px, calc(100% - 20px));
+		max-height: calc(100% - 56px - var(--title-drop, 0px) - var(--dock-lift, 0px) - 90px);
 		overflow-y: auto;
-		padding: 12px;
+		padding: 8px 6px 10px;
 		border: 1px solid var(--line);
-		border-radius: 8px;
-		background: #0a0c16f2;
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
+		border-radius: 12px;
+		background: #0a0c16eb;
+		backdrop-filter: blur(10px);
+		-webkit-backdrop-filter: blur(10px);
 	}
 	.sheet-head {
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
+		padding: 2px 8px 6px;
 		color: var(--amber);
-		font-size: 11px;
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
-	}
-	.group {
-		margin-top: 6px;
-		color: var(--dim);
 		font-size: 10.5px;
-		letter-spacing: 0.1em;
+		letter-spacing: 0.12em;
 		text-transform: uppercase;
 	}
-	.grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-		gap: 5px;
+	.close,
+	.moons-toggle {
+		min-height: 36px;
+		padding: 0 8px;
+		border: 0;
+		background: none;
+		color: var(--dim);
+		font: 12px/1 inherit;
+		font-family: inherit;
+		cursor: pointer;
 	}
-	.grid .btn,
-	.wide {
-		justify-content: flex-start;
+	.route,
+	.moons {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.route {
+		position: relative;
+	}
+	/* The rail: yellow at one end, red at the other, through the dusk between. */
+	.route::before {
+		content: '';
+		position: absolute;
+		left: 23px;
+		top: 18px;
+		bottom: 18px;
+		width: 2px;
+		background: linear-gradient(#ffd36b, #6b6258 50%, #ff5a3a);
+		opacity: 0.7;
+	}
+	.row {
+		display: flex;
+		align-items: center;
+	}
+	.stop {
+		flex: 1;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 38px;
+		padding: 0 8px 0 0;
+		border: 0;
+		border-radius: 8px;
+		background: none;
+		color: var(--ink);
+		font: 14px/1.2 inherit;
+		font-family: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.stop:hover,
+	.stop.on {
+		background: #e8b45a1a;
+		color: var(--amber-hi);
+	}
+	.whole {
+		width: 100%;
+		margin-bottom: 4px;
+	}
+	.dot {
+		position: relative;
+		flex: none;
+		width: 48px;
+		display: grid;
+		place-items: center;
+	}
+	.dot i {
+		display: block;
+		border-radius: 50%;
+		box-shadow: 0 0 0 2px #0a0c16;
+	}
+	.dot i.sun {
+		box-shadow: 0 0 10px currentColor;
+		color: inherit;
+	}
+	.dot i.system {
+		width: 16px;
+		height: 16px;
+		border: 1.5px solid var(--amber);
+		box-shadow: none;
+	}
+	.here {
+		margin-left: auto;
+		font-size: 10px;
+		letter-spacing: 0.1em;
+		color: #4de8e0;
+	}
+	.belt {
+		padding: 2px 0 2px 58px;
+		font-size: 10.5px;
+		letter-spacing: 0.06em;
+		color: var(--dim);
+	}
+	.moons {
+		padding-left: 48px;
+	}
+	.moon {
+		min-height: 34px;
+		padding-left: 10px;
+		font-size: 13px;
+		color: #cfc9b8;
+	}
+	.pick {
+		pointer-events: auto;
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		margin: -6px 0 0 -8px;
+		padding: 6px 8px;
+		border: 0;
+		border-radius: 6px;
+		background: none;
+		color: inherit;
+		font-family: inherit;
+		text-shadow: inherit;
+		cursor: pointer;
+	}
+	.pick:hover {
+		background: #e8b45a14;
+	}
+	.chev {
+		width: 7px;
+		height: 7px;
+		border-right: 1.5px solid var(--amber);
+		border-bottom: 1.5px solid var(--amber);
+		transform: rotate(45deg) translateY(-3px);
 	}
 	.readout {
 		width: min(340px, 100%);

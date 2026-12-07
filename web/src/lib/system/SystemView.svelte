@@ -296,18 +296,20 @@
 		};
 	});
 	// Moving between chart and window. The chart is a display; the window is the real thing.
-	// Out to the chart, the window goes black at once and the display powers up like an old
-	// set: a line, which opens to show the chart between its edges (the line and the
-	// scanlines are drawn over it by SystemExplorer, on the same clock). Back to the window,
-	// the display switches off, its picture collapsing to a line and a point, and the view is
-	// just there, with no fade: nothing is being shown, it's what's outside.
+	// Out to the chart, the window goes black at once, a line runs across (drawn over the view
+	// by SystemExplorer, on the same clock), and the chart warms up like an old picture tube:
+	// bright and soft, settling to sharp. Back to the window, the chart flares and goes out
+	// behind a line that shrinks to a point, a beat of black, and the view is just there, with
+	// no fade: nothing is being shown, it's what's outside. The view itself is never squashed
+	// or wiped; only its brightness changes.
 	const windowQuat = new THREE.Quaternion();
 	const m4 = new THREE.Matrix4();
 	const ORIGIN = new THREE.Vector3();
-	/** Black before the chart comes up, ms. */
+	/** Black before the chart is set up, ms; it starts warming up at WARM. */
 	const DARK = 120;
-	/** The display switching off, ms. */
-	const OFF = 420;
+	const WARM = 450;
+	/** The display switching off, until the window shows, ms. */
+	const OFF = 520;
 	let cut: ReturnType<typeof setTimeout> | undefined;
 	let anim: Animation | undefined;
 	const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -354,32 +356,28 @@
 		if (toWindow) {
 			anim = dom.animate(
 				[
-					{ transform: 'scale(1, 1)', filter: 'brightness(1)', opacity: 1 },
-					{ transform: 'scale(1, 0.006)', filter: 'brightness(2.2)', opacity: 1, offset: 0.55 },
-					{ transform: 'scale(0.002, 0.006)', filter: 'brightness(3)', opacity: 1, offset: 0.9 },
-					{ transform: 'scale(0.002, 0.006)', filter: 'brightness(3)', opacity: 0 }
+					{ opacity: 1, filter: 'brightness(1)' },
+					{ opacity: 0, filter: 'brightness(2.5)' }
 				],
-				{ duration: OFF, easing: 'ease-in', fill: 'forwards' }
+				{ duration: 160, easing: 'ease-in', fill: 'forwards' }
 			);
 			cut = setTimeout(() => {
 				anim?.cancel();
 				switchTo(true);
 				show(true);
-			}, OFF + 140);
+			}, OFF);
 		} else {
 			show(false);
 			cut = setTimeout(() => {
 				switchTo(false);
 				show(true);
-				// Shown only between the edges of the opening line: shut while it runs out across
-				// the screen, then opening with it.
 				anim = dom.animate(
 					[
-						{ clipPath: 'inset(50% 0 50% 0)' },
-						{ clipPath: 'inset(50% 0 50% 0)', offset: 0.4 },
-						{ clipPath: 'inset(0% 0 0% 0)' }
+						{ opacity: 0, filter: 'brightness(2.4) blur(6px)' },
+						{ opacity: 1, filter: 'brightness(1.6) blur(2px)', offset: 0.35 },
+						{ opacity: 1, filter: 'brightness(1) blur(0px)' }
 					],
-					{ duration: 830, easing: 'ease-out' }
+					{ duration: 1100, delay: WARM - DARK, easing: 'ease-out', fill: 'backwards' }
 				);
 			}, DARK);
 		}
@@ -634,11 +632,11 @@
      is lit mostly by its own sun; those between the suns catch some of both. -->
 <T.Group bind:ref={refs.yellow} position={YELLOW_AT}>
 	<Sun look={YELLOW_SUN} radius={SUN_RADIUS} intensity={1.6} reach={SUN_REACH} />
-	{@render label('yellow', 'The Yellow Sun', 'sun')}
+	{@render label('yellow', 'Yellow Sun', 'sun')}
 </T.Group>
 <T.Group bind:ref={refs.red} position={RED_AT}>
 	<Sun look={RED_SUN} radius={SUN_RADIUS} intensity={1.6} reach={SUN_REACH} />
-	{@render label('red', 'The Red Sun', 'sun')}
+	{@render label('red', 'Red Sun', 'sun')}
 </T.Group>
 
 {#each PLANETS as p, i (p.slug)}
@@ -823,8 +821,8 @@
 	.ship span.hidden {
 		visibility: hidden;
 	}
-	.tag:hover .name,
-	.tag.on .name {
+	.tag:not(.gone):hover .name,
+	.tag.on:not(.gone) .name {
 		visibility: visible;
 		z-index: 1;
 	}
