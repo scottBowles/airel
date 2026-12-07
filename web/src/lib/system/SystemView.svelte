@@ -148,12 +148,6 @@
 		for (let i = 0; i <= 400; i++) pts.push(new THREE.Vector3(...figureEight((i / 400) * Math.PI * 2)));
 		return new THREE.BufferGeometry().setFromPoints(pts);
 	})();
-	const circle = (r: number) => {
-		const pts: THREE.Vector3[] = [];
-		for (let i = 0; i < 256; i++) pts.push(new THREE.Vector3(r * Math.cos((i / 256) * Math.PI * 2), 0, r * Math.sin((i / 256) * Math.PI * 2)));
-		return new THREE.BufferGeometry().setFromPoints(pts);
-	};
-	const rings = PLANETS.map((p) => circle(p.distance * D));
 	const line = (color: number, opacity: number) =>
 		new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
 	const yellowLine = line(0xe8c070, 0.2);
@@ -441,12 +435,6 @@
 	}
 
 	useTask((delta) => {
-		// A planet with its own day doesn't turn with its orbit: undo its orbit's turn, so it
-		// keeps its axis pointing one way in space and turns only by its day.
-		for (const p of PLANETS) {
-			const g = refs[p.slug];
-			if (p.day && g?.parent) g.rotation.y = -g.parent.rotation.y;
-		}
 		s += ((Math.PI * 2) / CHROMIUM_PERIOD) * delta * clock;
 		if (chromium) {
 			chromium.position.set(...figureEight(s));
@@ -619,7 +607,6 @@
 
 	onDestroy(() => {
 		chromiumPath.dispose();
-		rings.forEach((r) => r.dispose());
 		[yellowLine, redLine, chromiumLine].forEach((m) => m.dispose());
 	});
 </script>
@@ -687,11 +674,23 @@
 	{@render label('red', 'Red Sun', 'sun')}
 </T.Group>
 
-{#each PLANETS as p, i (p.slug)}
+{#each PLANETS as p (p.slug)}
 	{@const sun = sunAt(p.sun)}
-	<Orbit position={sun} period={period(p.distance)} phase={(p.phase * Math.PI) / 180} tilt={p.tilt} rate={clock}>
-		<T.LineLoop geometry={rings[i]} material={p.sun === 'yellow' ? yellowLine : redLine} visible={!windowView} />
-		<T.Group bind:ref={refs[p.slug]} position={[p.distance * D, 0, 0]}>
+	<!-- A planet with its own day keeps its axis one way in space and turns only by its day. -->
+	<Orbit
+		position={sun}
+		period={period(p.distance)}
+		phase={p.phase * DEG}
+		tilt={p.tilt}
+		rate={clock}
+		distance={p.distance * D}
+		ecc={p.ecc}
+		peri={p.peri * DEG}
+		fixed={!!p.day}
+		ring={p.sun === 'yellow' ? yellowLine : redLine}
+		ringVisible={!windowView}
+	>
+		<T.Group bind:ref={refs[p.slug]}>
 			{#if p.slug === 'didymus'}
 				<!-- The twins circle each other, each keeping its break face to the other. -->
 				<Orbit period={200} rate={clock}>

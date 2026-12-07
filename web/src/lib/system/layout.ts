@@ -35,6 +35,12 @@ export type Orbiter = {
 	/** Starting angle and orbit tilt, degrees. */
 	phase: number;
 	tilt: number;
+	/**
+	 * How oval its orbit is (0 is a circle), with its sun at one focus, and the direction of its
+	 * nearest point, degrees. Chosen to look less regular, small enough that no orbits cross.
+	 */
+	ecc: number;
+	peri: number;
 	/** City lights: glow only on the night side. */
 	nightLights?: boolean;
 	/** Keeps one face to its sun (Janus): it doesn't spin, and `face` is set for that. */
@@ -65,6 +71,8 @@ export const PLANETS: Orbiter[] = [
 		distance: 0.1,
 		phase: 40,
 		tilt: 1.5,
+		ecc: 0.1,
+		peri: 30,
 		day: 40,
 		axis: 14
 	},
@@ -75,6 +83,8 @@ export const PLANETS: Orbiter[] = [
 		distance: 0.17,
 		phase: 200,
 		tilt: -1,
+		ecc: 0.04,
+		peri: 200,
 		nightLights: true,
 		day: 36,
 		axis: 20
@@ -86,6 +96,8 @@ export const PLANETS: Orbiter[] = [
 		distance: 0.22,
 		phase: 120,
 		tilt: 2,
+		ecc: 0.03,
+		peri: 110,
 		nightLights: true,
 		day: 32,
 		axis: 23
@@ -97,6 +109,8 @@ export const PLANETS: Orbiter[] = [
 		distance: 0.27,
 		phase: 300,
 		tilt: -2,
+		ecc: 0.05,
+		peri: 300,
 		nightLights: true,
 		day: 20,
 		axis: 4
@@ -108,6 +122,8 @@ export const PLANETS: Orbiter[] = [
 		distance: 0.35,
 		phase: 150,
 		tilt: 1,
+		ecc: 0.07,
+		peri: 80,
 		day: 28,
 		axis: 26
 	},
@@ -118,6 +134,8 @@ export const PLANETS: Orbiter[] = [
 		distance: 0.14,
 		phase: 250,
 		tilt: -2.5,
+		ecc: 0.09,
+		peri: 160,
 		nightLights: true
 	},
 	{
@@ -127,6 +145,8 @@ export const PLANETS: Orbiter[] = [
 		distance: 0.22,
 		phase: 20,
 		tilt: 1,
+		ecc: 0.02,
+		peri: 250,
 		nightLights: true,
 		tidal: true
 	},
@@ -137,6 +157,8 @@ export const PLANETS: Orbiter[] = [
 		distance: 0.36,
 		phase: 100,
 		tilt: -1.5,
+		ecc: 0.07,
+		peri: 20,
 		nightLights: true,
 		day: 44,
 		axis: 9
@@ -148,6 +170,8 @@ export const PLANETS: Orbiter[] = [
 		distance: 0.43,
 		phase: 190,
 		tilt: 2,
+		ecc: 0.05,
+		peri: 230,
 		nightLights: true,
 		day: 30,
 		axis: 32
