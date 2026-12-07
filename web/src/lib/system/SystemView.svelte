@@ -127,10 +127,14 @@
 	});
 	const pinsFor = (slug: string) =>
 		labels && !windowView && (focus === slug || (focus === 'didymus' && slug === 'didymus-prime')) ? pins : [];
-	/** Small maps for every body but the one in focus (or, out of the window, the one below). */
+	/**
+	 * Small maps for every body but the one in focus and the one the ship is round. The ship's
+	 * keeps its large maps on the chart too: switching them rebuilt the planet, which reloaded
+	 * them on the way back to the window and showed it blinking in.
+	 */
 	const size = (slug: string): MapSize => {
-		const near = windowView ? ship : focus;
-		return near === slug || (near === 'didymus' && slug === 'didymus-prime') ? focusMaps : 'far';
+		const near = (n: string | null) => n === slug || (n === 'didymus' && slug === 'didymus-prime');
+		return near(focus) || near(ship) ? focusMaps : 'far';
 	};
 
 	// Chromium runs its figure-eight; its "sun" (for the night side) blends both (see the task).
@@ -291,49 +295,94 @@
 			window.removeEventListener('pointerup', end);
 		};
 	});
-	// Moving between chart and window: fade the picture out, cut, and fade it in.
+	// Moving between chart and window. The chart is a display; the window is the real thing.
+	// Out to the chart, the window goes black at once and the display powers up like an old
+	// set: a line, which opens to show the chart between its edges (the line and the
+	// scanlines are drawn over it by SystemExplorer, on the same clock). Back to the window,
+	// the display switches off, its picture collapsing to a line and a point, and the view is
+	// just there, with no fade: nothing is being shown, it's what's outside.
 	const windowQuat = new THREE.Quaternion();
 	const m4 = new THREE.Matrix4();
 	const ORIGIN = new THREE.Vector3();
-	const FADE = 0.28;
+	/** Black before the chart comes up, ms. */
+	const DARK = 120;
+	/** The display switching off, ms. */
+	const OFF = 420;
 	let cut: ReturnType<typeof setTimeout> | undefined;
-	function fade(to: number, seconds: number) {
+	let anim: Animation | undefined;
+	const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+	function show(on: boolean) {
 		// The whole view, labels too, not just the canvas.
-		const el = dom;
-		el.style.transition = `opacity ${seconds}s ease`;
-		el.style.opacity = String(to);
+		dom.style.transition = 'none';
+		dom.style.opacity = on ? '1' : '0';
 	}
 	onMount(() => {
 		// The first frame fades in, too, rather than appearing mid-load.
-		fade(0, 0);
-		requestAnimationFrame(() => fade(1, 0.6));
+		show(false);
+		requestAnimationFrame(() => {
+			dom.style.transition = 'opacity 0.6s ease';
+			dom.style.opacity = '1';
+		});
 		return () => clearTimeout(cut);
 	});
+	function switchTo(toWindow: boolean) {
+		lookYaw = 0;
+		lookPitch = 0;
+		windowView = toWindow;
+		if (!toWindow && camera && controls) {
+			// The chart comes up on the whole system, with the ship a marker on it, wherever the
+			// camera was out of the window.
+			focus = null;
+			camera.position.copy(homeCam(startCam));
+			controls.target.copy(HOME_TARGET);
+			camera.lookAt(HOME_TARGET);
+			camera.fov = CHART_FOV;
+			camera.updateProjectionMatrix();
+			haveSun = false;
+			blend = 1;
+		}
+	}
 	$effect(() => {
 		const toWindow = view === 'window';
 		if (!camera || !controls || toWindow === windowView) return;
 		clearTimeout(cut);
-		fade(0, FADE);
-		cut = setTimeout(() => {
-			lookYaw = 0;
-			lookPitch = 0;
-			windowView = toWindow;
-			if (!toWindow && camera && controls) {
-				// The chart is a display, not a view out: it comes up on the whole system, with
-				// the ship a marker on it, wherever the camera was out of the window.
-				focus = null;
-				camera.position.copy(homeCam(startCam));
-				controls.target.copy(HOME_TARGET);
-				camera.lookAt(HOME_TARGET);
-				camera.fov = CHART_FOV;
-				camera.updateProjectionMatrix();
-				haveSun = false;
-				blend = 1;
-			}
-			// Into the window there's no fade in: the chart switches off and the view is simply
-			// there, as a window is. Out to the chart, the display comes up.
-			fade(1, toWindow ? 0 : 0.5);
-		}, FADE * 1000);
+		anim?.cancel();
+		if (reduced) {
+			switchTo(toWindow);
+			return;
+		}
+		if (toWindow) {
+			anim = dom.animate(
+				[
+					{ transform: 'scale(1, 1)', filter: 'brightness(1)', opacity: 1 },
+					{ transform: 'scale(1, 0.006)', filter: 'brightness(2.2)', opacity: 1, offset: 0.55 },
+					{ transform: 'scale(0.002, 0.006)', filter: 'brightness(3)', opacity: 1, offset: 0.9 },
+					{ transform: 'scale(0.002, 0.006)', filter: 'brightness(3)', opacity: 0 }
+				],
+				{ duration: OFF, easing: 'ease-in', fill: 'forwards' }
+			);
+			cut = setTimeout(() => {
+				anim?.cancel();
+				switchTo(true);
+				show(true);
+			}, OFF + 140);
+		} else {
+			show(false);
+			cut = setTimeout(() => {
+				switchTo(false);
+				show(true);
+				// Shown only between the edges of the opening line: shut while it runs out across
+				// the screen, then opening with it.
+				anim = dom.animate(
+					[
+						{ clipPath: 'inset(50% 0 50% 0)' },
+						{ clipPath: 'inset(50% 0 50% 0)', offset: 0.4 },
+						{ clipPath: 'inset(0% 0 0% 0)' }
+					],
+					{ duration: 830, easing: 'ease-out' }
+				);
+			}, DARK);
+		}
 	});
 	/** Out of the window: the camera at the ship, looking along its path and down at the limb. */
 	function windowPose(out: THREE.Quaternion) {
@@ -487,7 +536,8 @@
 			add(slug, g.getWorldPosition(labelAt), isMoon(slug) ? 5 : 9, RADIUS[slug] ?? 0);
 		}
 		add('ship', shipAt, 4, 0);
-		const laid = layoutLabels(items, { width, height });
+		// Close spots first; failing those, further out with a leader line, so most names show.
+		const laid = layoutLabels(items, { width, height }, [22, 46]);
 		const next: Record<string, Placement> = {};
 		slugs.forEach((slug, i) => (next[slug] = laid[i]));
 		const same = (a: Placement | undefined, b: Placement | undefined) =>
@@ -502,6 +552,20 @@
 		const dy = p ? p.dy : -TAG_H / 2;
 		return `left: calc(50% + ${dx}px); top: calc(50% + ${dy}px)`;
 	}
+	/** For a name set further out than beside its mark: a line from the mark's edge to the
+	 * nearest point of the name. */
+	function leader(slug: string, ring: number) {
+		const p = tagPlace[slug];
+		if (!p) return null;
+		const w = tagWidth[slug] || 80;
+		const nx = Math.min(Math.max(0, p.dx), p.dx + w);
+		const ny = Math.min(Math.max(0, p.dy), p.dy + TAG_H);
+		const len = Math.hypot(nx, ny);
+		if (len < ring + 14) return null;
+		const k = (ring + 2) / len;
+		return { x1: nx * k, y1: ny * k, x2: nx * (1 - 3 / len), y2: ny * (1 - 3 / len) };
+	}
+
 
 	function onkeydown(e: KeyboardEvent) {
 		if (e.key === 'Escape') focus = null;
@@ -517,6 +581,7 @@
 <svelte:window {onkeydown} />
 
 {#snippet label(slug: string, name: string, kind = 'planet')}
+	{@const line = leader(slug, kind === 'moon' ? 5 : 9)}
 	<HTML center zIndexRange={[20, 0]}>
 		<button
 			class="tag tag-{kind}"
@@ -525,6 +590,9 @@
 			class:bare={!labels}
 			onclick={() => (focus = slug)}
 		>
+			{#if line}
+				<svg class="leader" aria-hidden="true"><line {...line} /></svg>
+			{/if}
 			<span class="ring"></span><span
 				class="name"
 				class:hidden={tagPlace[slug] === null}
@@ -724,6 +792,24 @@
 	.tag-moon .ring {
 		width: 10px;
 		height: 10px;
+	}
+	/* A name set out from its body is joined to it by a faint line. */
+	.leader {
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		width: 1px;
+		height: 1px;
+		overflow: visible;
+		pointer-events: none;
+	}
+	.leader line {
+		stroke: currentColor;
+		stroke-width: 1;
+		opacity: 0.4;
+	}
+	.tag.bare .leader {
+		display: none;
 	}
 	/* The ring sits on the body; the name is placed round it (layoutTags). */
 	.tag .name,

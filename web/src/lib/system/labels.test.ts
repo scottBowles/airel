@@ -62,4 +62,17 @@ describe('layoutLabels', () => {
 		const [p] = layoutLabels([{ x: 290, y: 100, w: 60, h: 12 }], { width: 300, height: 200 });
 		expect(p!.dx).toBeLessThan(0);
 	});
+
+	it('tries further spots when asked, before hiding', () => {
+		// A tight crowd of wide labels: more of them fit when further spots are allowed.
+		const crowd = Array.from({ length: 6 }, (_, i) => ({
+			x: 150 + (i % 3) * 4,
+			y: 150 + Math.floor(i / 3) * 4,
+			w: 90,
+			h: 12
+		}));
+		const near = layoutLabels(crowd).filter((p) => p).length;
+		const far = layoutLabels(crowd, undefined, [24, 48]).filter((p) => p).length;
+		expect(far).toBeGreaterThan(near);
+	});
 });

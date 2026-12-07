@@ -101,7 +101,8 @@
 		<SystemView {rate} bind:focus {labels} {view} {ship} focusMaps={mapsInFocus} lite={phone} onpin={(p) => (selected = p)} />
 	</Canvas>
 	{#key boots}
-		{#if boots}<div class="boot" aria-hidden="true"></div>{/if}
+		<!-- Only on the chart: back out at the window, the scanlines are gone at once. -->
+		{#if boots && !outside}<div class="boot" aria-hidden="true"></div>{/if}
 	{/key}
 
 	<header class="title">
@@ -200,17 +201,20 @@
 		font: 13px/1.4 var(--font-mono, ui-monospace, 'SFMono-Regular', Menlo, monospace);
 		-webkit-tap-highlight-color: transparent;
 	}
+	/* The chart powering up, on the clock SystemView uses (7 s in all): black for 0.12 s, the
+	   line runs out across the screen by 0.45 s, opens to fill it by 0.95 s (the chart showing
+	   between its edges), and the scanlines stay a while, then slowly fade. */
 	.boot {
 		position: absolute;
 		inset: 0;
 		z-index: 25;
 		pointer-events: none;
-		background: repeating-linear-gradient(to bottom, rgba(77, 232, 224, 0.07) 0 1px, transparent 1px 3px);
+		background: repeating-linear-gradient(to bottom, rgba(77, 232, 224, 0.08) 0 1px, transparent 1px 3px);
 		opacity: 0;
-		animation: boot 3.2s linear forwards;
+		animation: boot 7s linear forwards;
 	}
-	/* The power-on line: it runs out across the screen, then opens softly to fill it. */
-	.boot::before {
+	.boot::before,
+	.boot::after {
 		content: '';
 		position: absolute;
 		left: 0;
@@ -218,21 +222,36 @@
 		top: 50%;
 		height: 2px;
 		margin-top: -1px;
-		background: rgba(160, 240, 235, 0.55);
-		box-shadow: 0 0 8px 1px rgba(77, 232, 224, 0.5);
-		transform: scaleX(0);
-		animation: boot-line 3.2s ease-out forwards;
+		background: rgba(170, 245, 240, 0.6);
+		box-shadow: 0 0 8px 1px rgba(77, 232, 224, 0.45);
 	}
-	/* The scanlines come on with the line and linger, fading slowly once the chart is up. */
+	/* The line: a point that runs out sideways. */
+	.boot::before {
+		transform: scaleX(0);
+		animation: boot-line 7s forwards;
+	}
+	/* Its two edges, parting to the top and bottom as the picture opens between them. */
+	.boot::after {
+		top: 50%;
+		bottom: 50%;
+		height: auto;
+		margin: 0;
+		background: none;
+		box-shadow: none;
+		border-top: 2px solid rgba(170, 245, 240, 0.6);
+		border-bottom: 2px solid rgba(170, 245, 240, 0.6);
+		opacity: 0;
+		animation: boot-edges 7s forwards;
+	}
 	@keyframes boot {
 		0%,
-		9% {
+		1.6% {
 			opacity: 0;
 		}
-		12% {
+		6.4% {
 			opacity: 1;
 		}
-		45% {
+		40% {
 			opacity: 0.85;
 		}
 		100% {
@@ -241,20 +260,49 @@
 	}
 	@keyframes boot-line {
 		0%,
-		9% {
+		1.7% {
 			transform: scaleX(0);
-			opacity: 0.9;
+			opacity: 0;
+			animation-timing-function: ease-out;
 		}
-		20% {
-			transform: scaleX(1) scaleY(1);
-			opacity: 0.9;
+		2% {
+			transform: scaleX(0.01);
+			opacity: 1;
 		}
-		40% {
-			transform: scaleX(1) scaleY(600);
+		6.4% {
+			transform: scaleX(1);
+			opacity: 1;
+		}
+		8% {
 			opacity: 0;
 		}
 		100% {
-			transform: scaleX(1) scaleY(600);
+			transform: scaleX(1);
+			opacity: 0;
+		}
+	}
+	@keyframes boot-edges {
+		0%,
+		6.4% {
+			top: 50%;
+			bottom: 50%;
+			opacity: 0;
+		}
+		6.5% {
+			top: 50%;
+			bottom: 50%;
+			opacity: 0.9;
+			animation-timing-function: ease-out;
+		}
+		13.6% {
+			top: 0%;
+			bottom: 0%;
+			opacity: 0.45;
+		}
+		17%,
+		100% {
+			top: 0%;
+			bottom: 0%;
 			opacity: 0;
 		}
 	}
