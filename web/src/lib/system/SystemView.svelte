@@ -402,25 +402,29 @@
 				switchTo(false);
 				show(true);
 				anims = [
-					// Frosting over 1.1 s, then gone under the chart by the end.
+					// The window frosts and dims, and stays there behind the chart a good while
+					// before it's gone: the chart comes up translucent over it, like a picture on
+					// glass, and only then becomes solid.
 					c.animate(
 						[
 							{ filter: 'blur(0px) brightness(1)', opacity: 1 },
-							{ filter: FROST, opacity: 1, offset: 0.55 },
+							{ filter: 'blur(12px) brightness(0.5)', opacity: 1, offset: 0.3 },
+							{ filter: FROST, opacity: 1, offset: 0.65 },
 							{ filter: FROST, opacity: 0 }
 						],
-						{ duration: 2000, easing: 'ease-out', fill: 'forwards' }
+						{ duration: 2400, easing: 'ease-in-out', fill: 'forwards' }
 					),
 					dom.animate(
 						[
-							{ opacity: 0, filter: 'brightness(1.8) blur(4px)' },
-							{ opacity: 1, filter: 'brightness(1.3) blur(1px)', offset: 0.45 },
+							{ opacity: 0, filter: 'brightness(1.6) blur(3px)' },
+							{ opacity: 0.6, filter: 'brightness(1.3) blur(1px)', offset: 0.3 },
+							{ opacity: 0.75, filter: 'brightness(1.1) blur(0px)', offset: 0.65 },
 							{ opacity: 1, filter: 'brightness(1) blur(0px)' }
 						],
-						{ duration: 1300, delay: 750, easing: 'ease-out', fill: 'backwards' }
+						{ duration: 2100, delay: 300, easing: 'ease-out', fill: 'backwards' }
 					)
 				];
-				timer = setTimeout(clearStill, 2100);
+				timer = setTimeout(clearStill, 2500);
 			}
 		};
 	});

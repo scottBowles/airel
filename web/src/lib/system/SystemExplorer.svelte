@@ -110,7 +110,9 @@
 			<div class="namerow">
 				<!-- Looking at one body: a way straight back to the whole system, beside its name. -->
 				{#if current}
-					<button type="button" class="up" onclick={() => go(null)} aria-label="Back to the whole system">‹</button>
+					<button type="button" class="up" onclick={() => go(null)} aria-label="Back to the whole system"
+						><span aria-hidden="true">‹</span> System</button
+					>
 				{/if}
 				<button type="button" class="name pick" onclick={() => (menu = !menu)} aria-expanded={menu} aria-haspopup="dialog">
 					{current ? current.name : 'Overview'}<span class="chev" aria-hidden="true"></span>
@@ -530,20 +532,28 @@
 	}
 	.up {
 		pointer-events: auto;
-		width: 36px;
-		height: 36px;
-		margin: -6px 0 0 -10px;
-		border: 0;
-		border-radius: 6px;
-		background: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 40px;
+		margin: -4px 10px 0 0;
+		padding: 0 14px 0 10px;
+		border: 1px solid var(--line);
+		border-radius: 999px;
+		background: var(--panel);
 		color: var(--amber-hi);
-		font: 400 26px/1 inherit;
+		font: 500 13px/1 inherit;
 		font-family: inherit;
-		text-shadow: inherit;
+		text-shadow: none;
 		cursor: pointer;
 	}
+	.up span {
+		font-size: 22px;
+		line-height: 0.6;
+		margin-top: -3px;
+	}
 	.up:hover {
-		background: #e8b45a14;
+		border-color: var(--amber);
 	}
 	.pick {
 		pointer-events: auto;
