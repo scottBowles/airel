@@ -106,18 +106,17 @@
 			<div class="name">In orbit · {shipAt?.name}</div>
 		{:else}
 			<!-- Where you're looking is also where you change it: the name opens the route. -->
-			<div class="kicker">{current ? current.kicker : 'The Airel system'}</div>
-			<div class="namerow">
-				<!-- Looking at one body: a way straight back to the whole system, beside its name. -->
-				{#if current}
-					<button type="button" class="up" onclick={() => go(null)} aria-label="Back to the whole system"
-						><span aria-hidden="true">‹</span> System</button
-					>
-				{/if}
-				<button type="button" class="name pick" onclick={() => (menu = !menu)} aria-expanded={menu} aria-haspopup="dialog">
-					{current ? current.name : 'Overview'}<span class="chev" aria-hidden="true"></span>
-				</button>
-			</div>
+			<!-- Looking at one body, the line above its name is the way back to the whole system. -->
+			{#if current}
+				<button type="button" class="kicker back" onclick={() => go(null)} aria-label="Back to the whole system"
+					><span aria-hidden="true">‹</span> System</button
+				>
+			{:else}
+				<div class="kicker">The Airel system</div>
+			{/if}
+			<button type="button" class="name pick" onclick={() => (menu = !menu)} aria-expanded={menu} aria-haspopup="dialog">
+				{current ? current.name : 'Overview'}<span class="chev" aria-hidden="true"></span>
+			</button>
 		{/if}
 	</header>
 
@@ -525,35 +524,31 @@
 		font-size: 13px;
 		color: #cfc9b8;
 	}
-	.namerow {
-		display: flex;
-		align-items: center;
-		gap: 2px;
-	}
-	.up {
+	.back {
 		pointer-events: auto;
-		display: inline-flex;
+		display: flex;
+		width: fit-content;
 		align-items: center;
-		gap: 6px;
-		min-height: 40px;
-		margin: -4px 10px 0 0;
-		padding: 0 14px 0 10px;
-		border: 1px solid var(--line);
-		border-radius: 999px;
-		background: var(--panel);
+		gap: 5px;
+		min-height: 32px;
+		margin: -10px 0 -2px -6px;
+		padding: 0 10px 0 6px;
+		border: 0;
+		background: none;
 		color: var(--amber-hi);
-		font: 500 13px/1 inherit;
 		font-family: inherit;
-		text-shadow: none;
+		font-size: 12.5px;
+		letter-spacing: 0.02em;
+		text-transform: none;
 		cursor: pointer;
 	}
-	.up span {
-		font-size: 22px;
-		line-height: 0.6;
-		margin-top: -3px;
+	.back span {
+		font-size: 20px;
+		line-height: 0;
+		margin-top: -2px;
 	}
-	.up:hover {
-		border-color: var(--amber);
+	.back:hover {
+		color: #fff;
 	}
 	.pick {
 		pointer-events: auto;
