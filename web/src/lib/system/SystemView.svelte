@@ -330,7 +330,9 @@
 				haveSun = false;
 				blend = 1;
 			}
-			fade(1, 0.5);
+			// Into the window there's no fade in: the chart switches off and the view is simply
+			// there, as a window is. Out to the chart, the display comes up.
+			fade(1, toWindow ? 0 : 0.5);
 		}, FADE * 1000);
 	});
 	/** Out of the window: the camera at the ship, looking along its path and down at the limb. */
@@ -443,16 +445,17 @@
 	// with nowhere to go hides; its ring stays, and hovering it, or focusing the body, shows it.
 	const TAG_H = 13;
 	const isMoon = (slug: string) => MOONS.some(([s]) => s === slug);
-	/** First choice goes first: the body in focus, the suns, the planets, then the rest. */
+	/** First choice goes first: the body in focus, the planets, the rest, and the suns last
+	 * (they're plain to see without their names). */
 	const tagOrder = $derived(
 		[
 			...(focus ? [focus] : []),
-			'yellow',
-			'red',
 			...PLANETS.map((p) => p.slug),
 			'chromium',
 			'hielo',
-			...(inGonhirrim ? MOONS.map(([s]) => s) : [])
+			...(inGonhirrim ? MOONS.map(([s]) => s) : []),
+			'yellow',
+			'red'
 		].filter((slug, i, all) => all.indexOf(slug) === i)
 	);
 	const tagWidth: Record<string, number> = $state({});

@@ -207,9 +207,9 @@
 		pointer-events: none;
 		background: repeating-linear-gradient(to bottom, rgba(77, 232, 224, 0.07) 0 1px, transparent 1px 3px);
 		opacity: 0;
-		animation: boot 1.3s linear forwards;
+		animation: boot 3.2s linear forwards;
 	}
-	/* The power-on line: a dot that runs out across the screen, then opens to fill it. */
+	/* The power-on line: it runs out across the screen, then opens softly to fill it. */
 	.boot::before {
 		content: '';
 		position: absolute;
@@ -218,21 +218,22 @@
 		top: 50%;
 		height: 2px;
 		margin-top: -1px;
-		background: #bffcf8;
-		box-shadow: 0 0 12px 2px #4de8e0;
+		background: rgba(160, 240, 235, 0.55);
+		box-shadow: 0 0 8px 1px rgba(77, 232, 224, 0.5);
 		transform: scaleX(0);
-		animation: boot-line 1.3s ease-out forwards;
+		animation: boot-line 3.2s ease-out forwards;
 	}
+	/* The scanlines come on with the line and linger, fading slowly once the chart is up. */
 	@keyframes boot {
 		0%,
-		20% {
+		9% {
 			opacity: 0;
 		}
-		24% {
+		12% {
 			opacity: 1;
 		}
-		60% {
-			opacity: 0.8;
+		45% {
+			opacity: 0.85;
 		}
 		100% {
 			opacity: 0;
@@ -240,15 +241,15 @@
 	}
 	@keyframes boot-line {
 		0%,
-		21% {
+		9% {
 			transform: scaleX(0);
-			opacity: 1;
+			opacity: 0.9;
 		}
-		34% {
+		20% {
 			transform: scaleX(1) scaleY(1);
-			opacity: 1;
+			opacity: 0.9;
 		}
-		52% {
+		40% {
 			transform: scaleX(1) scaleY(600);
 			opacity: 0;
 		}
