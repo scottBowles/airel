@@ -72,11 +72,9 @@
 	// Window and chart are two different things, a view out and a display, so the chart
 	// powers on and off like an old set (over SystemView's own dimming of the picture).
 	let boots = $state(0);
-	let offs = $state(0);
 	let lastView = untrack(() => view);
 	$effect(() => {
 		if (view === 'chart' && lastView === 'window') boots++;
-		if (view === 'window' && lastView === 'chart') offs++;
 		lastView = view;
 	});
 
@@ -101,9 +99,6 @@
 		<!-- Only on the chart: back out at the window, the scanlines are gone at once. -->
 		{#if boots && !outside}<div class="boot" aria-hidden="true"></div>{/if}
 	{/key}
-	{#key offs}
-		{#if offs && outside}<div class="off" aria-hidden="true"></div>{/if}
-	{/key}
 
 	<header class="title">
 		{#if outside}
@@ -112,9 +107,15 @@
 		{:else}
 			<!-- Where you're looking is also where you change it: the name opens the route. -->
 			<div class="kicker">{current ? current.kicker : 'The Airel system'}</div>
-			<button type="button" class="name pick" onclick={() => (menu = !menu)} aria-expanded={menu} aria-haspopup="dialog">
-				{current ? current.name : 'Overview'}<span class="chev" aria-hidden="true"></span>
-			</button>
+			<div class="namerow">
+				<!-- Looking at one body: a way straight back to the whole system, beside its name. -->
+				{#if current}
+					<button type="button" class="up" onclick={() => go(null)} aria-label="Back to the whole system">‹</button>
+				{/if}
+				<button type="button" class="name pick" onclick={() => (menu = !menu)} aria-expanded={menu} aria-haspopup="dialog">
+					{current ? current.name : 'Overview'}<span class="chev" aria-hidden="true"></span>
+				</button>
+			</div>
 		{/if}
 	</header>
 
@@ -215,23 +216,19 @@
 		font: 13px/1.4 var(--font-mono, ui-monospace, 'SFMono-Regular', Menlo, monospace);
 		-webkit-tap-highlight-color: transparent;
 	}
-	/* The chart powering up, on SystemView's clock (7 s in all): black, then a line runs out
-	   across the screen (0.12 to 0.45 s) and fades as the picture warms up behind it; the
-	   scanlines come on with the picture and stay a good while before slowly fading. */
-	.boot,
-	.off {
+	/* The chart coming up on the glass, on SystemView's clock (8 s in all): as the window
+	   frosts, a line runs out across it (0.45 to 0.9 s) and fades as the chart comes up; the
+	   scanlines come with the chart and stay a good while before slowly fading. */
+	.boot {
 		position: absolute;
 		inset: 0;
 		z-index: 25;
 		pointer-events: none;
-	}
-	.boot {
 		background: repeating-linear-gradient(to bottom, rgba(77, 232, 224, 0.08) 0 1px, transparent 1px 3px);
 		opacity: 0;
-		animation: boot 7s linear forwards;
+		animation: boot 8s linear forwards;
 	}
-	.boot::before,
-	.off::before {
+	.boot::before {
 		content: '';
 		position: absolute;
 		left: 0;
@@ -239,19 +236,17 @@
 		top: 50%;
 		height: 2px;
 		margin-top: -1px;
-		background: rgba(170, 245, 240, 0.65);
+		background: rgba(170, 245, 240, 0.6);
 		box-shadow: 0 0 8px 1px rgba(77, 232, 224, 0.45);
-	}
-	.boot::before {
 		transform: scaleX(0);
-		animation: boot-line 7s forwards;
+		animation: boot-line 8s forwards;
 	}
 	@keyframes boot {
 		0%,
-		6% {
+		10.6% {
 			opacity: 0;
 		}
-		9% {
+		15.6% {
 			opacity: 1;
 		}
 		45% {
@@ -263,56 +258,28 @@
 	}
 	@keyframes boot-line {
 		0%,
-		1.7% {
+		5.4% {
 			transform: scaleX(0);
 			opacity: 0;
 			animation-timing-function: ease-out;
 		}
-		2% {
+		5.6% {
 			transform: scaleX(0.01);
 			opacity: 1;
+			animation-timing-function: ease-out;
 		}
-		6.4% {
+		11.25% {
 			transform: scaleX(1);
 			opacity: 1;
 		}
-		10%,
+		15.6%,
 		100% {
 			transform: scaleX(1);
 			opacity: 0;
-		}
-	}
-	/* Switching off: as the picture flares out, a line holds across the middle and shrinks to a
-	   point, which fades; then the window. */
-	.off::before {
-		opacity: 0;
-		animation: off-line 0.52s forwards;
-	}
-	@keyframes off-line {
-		0%,
-		12% {
-			opacity: 0;
-			transform: scaleX(1);
-			animation-timing-function: ease-in;
-		}
-		22% {
-			opacity: 1;
-			transform: scaleX(1);
-			animation-timing-function: ease-in;
-		}
-		72% {
-			opacity: 1;
-			transform: scaleX(0.006);
-		}
-		95%,
-		100% {
-			opacity: 0;
-			transform: scaleX(0.006);
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.boot,
-		.off {
+		.boot {
 			display: none;
 		}
 	}
@@ -555,6 +522,28 @@
 		padding-left: 10px;
 		font-size: 13px;
 		color: #cfc9b8;
+	}
+	.namerow {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+	}
+	.up {
+		pointer-events: auto;
+		width: 36px;
+		height: 36px;
+		margin: -6px 0 0 -10px;
+		border: 0;
+		border-radius: 6px;
+		background: none;
+		color: var(--amber-hi);
+		font: 400 26px/1 inherit;
+		font-family: inherit;
+		text-shadow: inherit;
+		cursor: pointer;
+	}
+	.up:hover {
+		background: #e8b45a14;
 	}
 	.pick {
 		pointer-events: auto;

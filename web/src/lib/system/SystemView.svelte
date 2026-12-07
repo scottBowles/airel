@@ -295,28 +295,33 @@
 			window.removeEventListener('pointerup', end);
 		};
 	});
-	// Moving between chart and window. The chart is a display; the window is the real thing.
-	// Out to the chart, the window goes black at once, a line runs across (drawn over the view
-	// by SystemExplorer, on the same clock), and the chart warms up like an old picture tube:
-	// bright and soft, settling to sharp. Back to the window, the chart flares and goes out
-	// behind a line that shrinks to a point, a beat of black, and the view is just there, with
-	// no fade: nothing is being shown, it's what's outside. The view itself is never squashed
-	// or wiped; only its brightness changes.
+	// Moving between chart and window. The chart is a display on the window's glass; the
+	// window is the real thing. Out to the chart, the glass frosts and dims over the view, and
+	// the chart comes up on it, bright and soft settling to sharp (a line runs across first and
+	// scanlines linger, drawn by SystemExplorer on the same clock). Back to the window, the
+	// chart fades off the glass and the glass clears, from frosted and dim to the view itself.
+	// Both need the picture before the switch alongside the one after: the last frame is
+	// copied, just after it's drawn, to a still laid behind (to the chart) or over (to the
+	// window) the live view.
 	const windowQuat = new THREE.Quaternion();
 	const m4 = new THREE.Matrix4();
 	const ORIGIN = new THREE.Vector3();
-	/** Black before the chart is set up, ms; it starts warming up at WARM. */
-	const DARK = 120;
-	const WARM = 450;
-	/** The display switching off, until the window shows, ms. */
-	const OFF = 520;
-	let cut: ReturnType<typeof setTimeout> | undefined;
-	let anim: Animation | undefined;
+	const FROST = 'blur(16px) brightness(0.3)';
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let anims: Animation[] = [];
+	let still: HTMLCanvasElement | undefined;
 	const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 	function show(on: boolean) {
 		// The whole view, labels too, not just the canvas.
 		dom.style.transition = 'none';
 		dom.style.opacity = on ? '1' : '0';
+	}
+	function clearStill() {
+		anims.forEach((a) => a.cancel());
+		anims = [];
+		still?.remove();
+		still = undefined;
+		clearTimeout(timer);
 	}
 	onMount(() => {
 		// The first frame fades in, too, rather than appearing mid-load.
@@ -325,8 +330,26 @@
 			dom.style.transition = 'opacity 0.6s ease';
 			dom.style.opacity = '1';
 		});
-		return () => clearTimeout(cut);
+		return clearStill;
 	});
+	// A copy of the frame just drawn, taken in the same frame (the canvas is cleared after).
+	let wantStill: ((c: HTMLCanvasElement) => void) | null = null;
+	const afterRender = useStage('system-after-render', { after: renderStage });
+	useTask(
+		() => {
+			if (!wantStill) return;
+			const src = renderer.domElement;
+			const c = document.createElement('canvas');
+			c.width = src.width;
+			c.height = src.height;
+			c.getContext('2d')?.drawImage(src, 0, 0);
+			Object.assign(c.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', pointerEvents: 'none' });
+			const done = wantStill;
+			wantStill = null;
+			done(c);
+		},
+		{ stage: afterRender, autoInvalidate: false }
+	);
 	function switchTo(toWindow: boolean) {
 		lookYaw = 0;
 		lookPitch = 0;
@@ -347,40 +370,59 @@
 	$effect(() => {
 		const toWindow = view === 'window';
 		if (!camera || !controls || toWindow === windowView) return;
-		clearTimeout(cut);
-		anim?.cancel();
+		clearStill();
 		if (reduced) {
 			switchTo(toWindow);
 			return;
 		}
-		if (toWindow) {
-			anim = dom.animate(
-				[
-					{ opacity: 1, filter: 'brightness(1)' },
-					{ opacity: 0, filter: 'brightness(2.5)' }
-				],
-				{ duration: 160, easing: 'ease-in', fill: 'forwards' }
-			);
-			cut = setTimeout(() => {
-				anim?.cancel();
+		wantStill = (c) => {
+			still = c;
+			const parent = dom.parentElement!;
+			if (toWindow) {
+				// The chart, over the window: it fades off the glass as the glass clears.
+				c.style.zIndex = '22';
+				parent.insertBefore(c, dom.nextSibling);
 				switchTo(true);
-				show(true);
-			}, OFF);
-		} else {
-			show(false);
-			cut = setTimeout(() => {
+				anims = [
+					c.animate([{ opacity: 1, filter: 'brightness(1)' }, { opacity: 0, filter: 'brightness(1.3)' }], {
+						duration: 800,
+						easing: 'ease-in',
+						fill: 'forwards'
+					}),
+					dom.animate([{ filter: FROST }, { filter: FROST, offset: 0.12 }, { filter: 'blur(0px) brightness(1)' }], {
+						duration: 1700,
+						easing: 'ease-out'
+					})
+				];
+				timer = setTimeout(clearStill, 1750);
+			} else {
+				// The window, behind the chart: it frosts and dims, and the chart comes up on it.
+				parent.insertBefore(c, dom);
+				show(false);
 				switchTo(false);
 				show(true);
-				anim = dom.animate(
-					[
-						{ opacity: 0, filter: 'brightness(2.4) blur(6px)' },
-						{ opacity: 1, filter: 'brightness(1.6) blur(2px)', offset: 0.35 },
-						{ opacity: 1, filter: 'brightness(1) blur(0px)' }
-					],
-					{ duration: 1100, delay: WARM - DARK, easing: 'ease-out', fill: 'backwards' }
-				);
-			}, DARK);
-		}
+				anims = [
+					// Frosting over 1.1 s, then gone under the chart by the end.
+					c.animate(
+						[
+							{ filter: 'blur(0px) brightness(1)', opacity: 1 },
+							{ filter: FROST, opacity: 1, offset: 0.55 },
+							{ filter: FROST, opacity: 0 }
+						],
+						{ duration: 2000, easing: 'ease-out', fill: 'forwards' }
+					),
+					dom.animate(
+						[
+							{ opacity: 0, filter: 'brightness(1.8) blur(4px)' },
+							{ opacity: 1, filter: 'brightness(1.3) blur(1px)', offset: 0.45 },
+							{ opacity: 1, filter: 'brightness(1) blur(0px)' }
+						],
+						{ duration: 1300, delay: 750, easing: 'ease-out', fill: 'backwards' }
+					)
+				];
+				timer = setTimeout(clearStill, 2100);
+			}
+		};
 	});
 	/** Out of the window: the camera at the ship, looking along its path and down at the limb. */
 	function windowPose(out: THREE.Quaternion) {
