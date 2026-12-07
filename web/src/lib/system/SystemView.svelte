@@ -389,12 +389,13 @@
 						easing: 'ease-in',
 						fill: 'forwards'
 					}),
+					// Clear by the time the chart is gone: no fading in after it.
 					dom.animate([{ filter: FROST }, { filter: FROST, offset: 0.12 }, { filter: 'blur(0px) brightness(1)' }], {
-						duration: 1700,
-						easing: 'ease-out'
+						duration: 800,
+						easing: 'ease-in-out'
 					})
 				];
-				timer = setTimeout(clearStill, 1750);
+				timer = setTimeout(clearStill, 850);
 			} else {
 				// The window, behind the chart: it frosts and dims, and the chart comes up on it.
 				parent.insertBefore(c, dom);
@@ -408,23 +409,24 @@
 					c.animate(
 						[
 							{ filter: 'blur(0px) brightness(1)', opacity: 1 },
-							{ filter: 'blur(12px) brightness(0.5)', opacity: 1, offset: 0.3 },
-							{ filter: FROST, opacity: 1, offset: 0.65 },
+							{ filter: 'blur(12px) brightness(0.5)', opacity: 1, offset: 0.4 },
+							{ filter: FROST, opacity: 1, offset: 0.75 },
 							{ filter: FROST, opacity: 0 }
 						],
-						{ duration: 2400, easing: 'ease-in-out', fill: 'forwards' }
+						{ duration: 1500, easing: 'ease-in-out', fill: 'forwards' }
 					),
 					dom.animate(
 						[
 							{ opacity: 0, filter: 'brightness(1.6) blur(3px)' },
-							{ opacity: 0.6, filter: 'brightness(1.3) blur(1px)', offset: 0.3 },
-							{ opacity: 0.75, filter: 'brightness(1.1) blur(0px)', offset: 0.65 },
+							{ opacity: 0.6, filter: 'brightness(1.3) blur(1px)', offset: 0.35 },
+							{ opacity: 0.75, filter: 'brightness(1.1) blur(0px)', offset: 0.7 },
 							{ opacity: 1, filter: 'brightness(1) blur(0px)' }
 						],
-						{ duration: 2100, delay: 300, easing: 'ease-out', fill: 'backwards' }
+						// Once the chart is in, the window behind goes quickly.
+						{ duration: 1200, delay: 300, easing: 'ease-out', fill: 'backwards' }
 					)
 				];
-				timer = setTimeout(clearStill, 2500);
+				timer = setTimeout(clearStill, 1600);
 			}
 		};
 	});
