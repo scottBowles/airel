@@ -467,23 +467,6 @@ export function recordCommandUsage(commandId: string) {
 	saveFrecency(entries);
 }
 
-export function getRecentCommands(options?: { isStaff?: boolean; limit?: number }): Command[] {
-	const isStaff = options?.isStaff ?? false;
-	const limit = options?.limit ?? MAX_RECENT_TOTAL;
-	const entries = loadFrecency();
-	if (entries.length === 0) return [];
-
-	const available = commands.filter((c) => !c.staffOnly || isStaff);
-	const availableIds = new Set(available.map((c) => c.id));
-
-	return entries
-		.filter((e) => availableIds.has(e.id) && frecencyScore(e) > 0)
-		.sort((a, b) => frecencyScore(b) - frecencyScore(a))
-		.slice(0, limit)
-		.map((e) => available.find((c) => c.id === e.id)!)
-		.filter(Boolean);
-}
-
 // ── Recent entity tracking ──
 
 const ENTITY_FRECENCY_KEY = 'command-palette-entity-frecency';
@@ -539,17 +522,6 @@ export function recordEntityVisit(entity: {
 		entries.push({ ...entity, count: 1, lastUsed: Date.now() });
 	}
 	saveEntityFrecency(entries);
-}
-
-export function getRecentEntities(options?: { limit?: number }): RecentEntity[] {
-	const limit = options?.limit ?? MAX_RECENT_TOTAL;
-	const entries = loadEntityFrecency();
-	if (entries.length === 0) return [];
-
-	return entries
-		.filter((e) => entityFrecencyScore(e) > 0)
-		.sort((a, b) => entityFrecencyScore(b) - entityFrecencyScore(a))
-		.slice(0, limit);
 }
 
 // ── Combined recents (balanced allocation, sorted by frecency) ──

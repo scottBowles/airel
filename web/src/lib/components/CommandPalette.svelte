@@ -3,7 +3,7 @@
 	import { goto, preloadData } from '$app/navigation';
 	import { page } from '$app/state';
 	import { cn } from '$lib/utils';
-	import { filterCommands, getCategoryLabel, getCombinedRecents, recordCommandUsage, recordEntityVisit, type Command, type CommandCategory, type RecentItem } from '$lib/commands';
+	import { filterCommands, getCategoryLabel, getCombinedRecents, recordCommandUsage, recordEntityVisit, type Command, type RecentItem } from '$lib/commands';
 	import Search from '@lucide/svelte/icons/search';
 	import X from '@lucide/svelte/icons/x';
 	import FileText from '@lucide/svelte/icons/file-text';
@@ -74,23 +74,6 @@
 	let commandQuery = $derived(isCommandMode ? query.slice(1).trim() : query);
 
 	let filteredCommands = $derived(filterCommands(commandQuery, { isStaff }));
-
-	// Group commands by category for display
-	let groupedCommands = $derived.by(() => {
-		const groups: Array<{ category: CommandCategory; label: string; commands: Array<Command & { score: number }> }> = [];
-		let lastCategory: CommandCategory | null = null;
-		for (const cmd of filteredCommands) {
-			if (cmd.category !== lastCategory) {
-				lastCategory = cmd.category;
-				groups.push({
-					category: cmd.category,
-					label: getCategoryLabel(cmd.category),
-					commands: filteredCommands.filter((c) => c.category === cmd.category),
-				});
-			}
-		}
-		return groups;
-	});
 
 	// Recent items (commands + entities, balanced & sorted by frecency)
 	let recentItems = $state<RecentItem[]>([]);
