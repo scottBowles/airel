@@ -68,19 +68,6 @@
 	// All six entity types, ranked together by the API (exact, prefix, substring, similarity).
 	const SEARCH_LIMIT = 15;
 
-	async function searchEntities(q: string) {
-		if (!q.trim()) {
-			entityResults = [];
-			return;
-		}
-		searching = true;
-		const hits = await runSearch(q, { limit: SEARCH_LIMIT });
-		if (hits === null) return; // superseded by a newer search
-		entityResults = hits;
-		selectedIndex = 0;
-		searching = false;
-	}
-
 	// ── Command filtering ──
 
 	let isCommandMode = $derived(query.startsWith('>'));
@@ -138,20 +125,33 @@
 
 	// ── Input handling ──
 
-	let debounceTimer: ReturnType<typeof setTimeout>;
-	function handleInput() {
-		clearTimeout(debounceTimer);
-		if (!isCommandMode && query.trim()) {
-			debounceTimer = setTimeout(() => searchEntities(query), 200);
-		} else {
+	// A new query starts at the top of the list and replaces any pending search, so a slow
+	// response can't land after the input was cleared or switched to command mode.
+	$effect(() => {
+		const q = query;
+		selectedIndex = 0;
+		if (isCommandMode || !q.trim()) {
 			entityResults = [];
+			searching = false;
+			return;
 		}
-	}
+		searching = true;
+		let current = true;
+		const timer = setTimeout(async () => {
+			const hits = await runSearch(q, { limit: SEARCH_LIMIT });
+			if (!current || hits === null) return;
+			entityResults = hits;
+			searching = false;
+		}, 200);
+		return () => {
+			current = false;
+			clearTimeout(timer);
+		};
+	});
 
 	function navigateToPath(path: string) {
 		open = false;
 		query = '';
-		entityResults = [];
 		goto(path);
 	}
 
@@ -292,7 +292,6 @@
 					<input
 						bind:this={inputEl}
 						bind:value={query}
-						oninput={handleInput}
 						placeholder={isCommandMode ? 'TYPE A COMMAND...' : 'SEARCH ENTITIES AND COMMANDS...'}
 						class="flex-1 bg-transparent text-sm text-accent-amber placeholder:text-text-muted focus:outline-none"
 					/>
