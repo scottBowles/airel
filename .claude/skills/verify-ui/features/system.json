@@ -1,0 +1,13 @@
+[
+	{ "wait": 3000, "shot": "overview" },
+	{ "drag": [[640, 400], [900, 300]], "on": "canvas", "shot": "orbited" },
+	{ "wheel": -800, "on": "canvas", "shot": "zoomed-in" },
+	{ "click": "role=button[name=\"Go to…\"]", "shot": false },
+	{ "expect": "role=dialog[name=\"Bodies\"]", "shot": "go-to-menu" },
+	{ "click": "role=dialog[name=\"Bodies\"] >> role=button[name=\"Gonhirrim\"]", "shot": false },
+	{ "wait": 3000, "shot": false },
+	{ "expect": "header", "text": "Gonhirrim", "shot": "focused-gonhirrim" },
+	{ "press": "Escape", "shot": false },
+	{ "wait": 3000, "shot": false },
+	{ "expect": "header", "text": "Overview", "shot": "back-to-overview" }
+]
