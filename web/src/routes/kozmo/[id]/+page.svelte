@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { fromStore } from 'svelte/store';
 	import { goto } from '$app/navigation';
-	import { toast } from 'svelte-sonner';
 	import { getUserContext } from '$lib/auth';
 	import { getShuffledStatusMessages } from '$lib/kozmoStatusMessages';
 	import { streamChat } from '$lib/streamChat';
+	import KozmoAnswerError from '$lib/components/KozmoAnswerError.svelte';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import Send from '@lucide/svelte/icons/send';
 	import User from '@lucide/svelte/icons/user';
@@ -19,7 +19,14 @@
 		if (!isStaff) goto('/kozmo');
 	});
 
-	type Msg = { id: string; message: string; response: string; createdAt: Date | string };
+	type Msg = {
+		id: string;
+		message: string;
+		response: string;
+		createdAt: Date | string;
+		/** Set when Kozmo failed to answer; the question stays on screen with a retry. */
+		error?: string;
+	};
 
 	let { data }: { data: PageData } = $props();
 	let store = $derived(fromStore(data.ChatSessionDetail).current);
@@ -63,11 +70,21 @@
 		});
 	}
 
-	async function sendMessage() {
-		if (!inputValue.trim() || !session || sending) return;
+	function failMessage(id: string, error: string) {
+		pendingMessages = pendingMessages.map((m) => (m.id === id ? { ...m, error } : m));
+		scrollToBottom(true);
+	}
 
-		const userMessage = inputValue.trim();
-		inputValue = '';
+	function retryMessage(msg: Msg) {
+		pendingMessages = pendingMessages.filter((m) => m.id !== msg.id);
+		sendMessage(msg.message);
+	}
+
+	async function sendMessage(retryText?: string) {
+		const userMessage = (retryText ?? inputValue).trim();
+		if (!userMessage || !session || sending) return;
+
+		if (retryText === undefined) inputValue = '';
 		sending = true;
 		streaming = false;
 		statusMessages = getShuffledStatusMessages();
@@ -98,18 +115,12 @@
 					// Message saved server-side; will appear in session.messages on next full load
 				},
 				onError(error) {
-					if (!pendingMessages.find((m) => m.id === tempId)?.response) {
-						pendingMessages = pendingMessages.filter((m) => m.id !== tempId);
-					}
-					toast.error(error || 'Kozmo failed to respond');
+					failMessage(tempId, error);
 				},
 			});
 		} catch (e) {
 			if ((e as Error).name !== 'AbortError') {
-				if (!pendingMessages.find((m) => m.id === tempId)?.response) {
-					pendingMessages = pendingMessages.filter((m) => m.id !== tempId);
-				}
-				toast.error('Communication error');
+				failMessage(tempId, `Couldn't reach the server: ${(e as Error).message}`);
 			}
 		} finally {
 			sending = false;
@@ -197,7 +208,7 @@
 							</div>
 						</div>
 					</div>
-				{:else if sending}
+				{:else if sending && !msg.error}
 					<div class="flex items-start gap-3">
 						<div class="flex h-7 w-7 shrink-0 items-center justify-center border border-accent-green/20 bg-accent-green/5">
 							<Bot class="h-3.5 w-3.5 text-accent-green" />
@@ -210,6 +221,9 @@
 							</div>
 						</div>
 					</div>
+				{/if}
+				{#if msg.error}
+					<KozmoAnswerError error={msg.error} onRetry={() => retryMessage(msg)} disabled={sending} />
 				{/if}
 			{/each}
 		</div>
@@ -226,7 +240,7 @@
 				class="flex-1 resize-none border border-border-dim bg-void px-3 py-2 text-xs text-text-primary placeholder:text-text-faint focus:border-accent-green focus:outline-none"
 			></textarea>
 			<button
-				onclick={sendMessage}
+				onclick={() => sendMessage()}
 				disabled={sending || !inputValue.trim()}
 				class="flex h-9 w-9 shrink-0 items-center justify-center border border-accent-green/30 bg-accent-green/10 text-accent-green transition-all hover:bg-accent-green/20 disabled:opacity-30 disabled:cursor-not-allowed"
 			>

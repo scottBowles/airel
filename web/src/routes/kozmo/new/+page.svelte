@@ -2,10 +2,10 @@
 	import { tick } from 'svelte';
 	import { goto, replaceState } from '$app/navigation';
 	import { graphql } from '$houdini';
-	import { toast } from 'svelte-sonner';
 	import { getUserContext } from '$lib/auth';
 	import { getShuffledStatusMessages } from '$lib/kozmoStatusMessages';
 	import { streamChat } from '$lib/streamChat';
+	import KozmoAnswerError from '$lib/components/KozmoAnswerError.svelte';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import Send from '@lucide/svelte/icons/send';
 	import User from '@lucide/svelte/icons/user';
@@ -19,7 +19,16 @@
 		if (!isStaff) goto('/kozmo');
 	});
 
-	let messages = $state<Array<{ id: string; message: string; response: string; createdAt: string }>>([]);
+	type Msg = {
+		id: string;
+		message: string;
+		response: string;
+		createdAt: string;
+		/** Set when Kozmo failed to answer; the question stays on screen with a retry. */
+		error?: string;
+	};
+
+	let messages = $state<Msg[]>([]);
 	let inputValue = $state('');
 	let sending = $state(false);
 	let streaming = $state(false);
@@ -53,11 +62,21 @@
 		messagesEnd?.scrollIntoView({ behavior: 'smooth' });
 	}
 
-	async function sendMessage() {
-		if (!inputValue.trim() || sending) return;
+	function failMessage(id: string, error: string) {
+		messages = messages.map((m) => (m.id === id ? { ...m, error } : m));
+		scrollToBottom();
+	}
 
-		const userMessage = inputValue.trim();
-		inputValue = '';
+	function retryMessage(msg: Msg) {
+		messages = messages.filter((m) => m.id !== msg.id);
+		sendMessage(msg.message);
+	}
+
+	async function sendMessage(retryText?: string) {
+		const userMessage = (retryText ?? inputValue).trim();
+		if (!userMessage || sending) return;
+
+		if (retryText === undefined) inputValue = '';
 		sending = true;
 		streaming = false;
 		statusMessages = getShuffledStatusMessages();
@@ -79,8 +98,7 @@
 				});
 				const session = sessionResult.data?.startChatSession;
 				if (!session) {
-					messages = messages.filter((m) => m.id !== tempId);
-					toast.error('Failed to start chat');
+					failMessage(tempId, "Couldn't start a new chat session.");
 					return;
 				}
 				currentSessionId = session.id;
@@ -105,15 +123,11 @@
 					// Already on the right URL — nothing to do
 				},
 				onError(error) {
-					if (!messages.find((m) => m.id === tempId)?.response) {
-						messages = messages.filter((m) => m.id !== tempId);
-					}
-					toast.error(error || 'Kozmo failed to respond');
+					failMessage(tempId, error);
 				},
 			});
-		} catch {
-			messages = messages.filter((m) => m.id !== tempId);
-			toast.error('Communication error');
+		} catch (e) {
+			failMessage(tempId, `Couldn't reach the server: ${(e as Error).message}`);
 		} finally {
 			sending = false;
 			streaming = false;
@@ -167,7 +181,7 @@
 				</div>
 			{/if}
 
-			{#each messages as msg}
+			{#each messages as msg (msg.id)}
 				<div class="flex items-start gap-3">
 					<div class="flex h-7 w-7 shrink-0 items-center justify-center border border-accent-cyan/20 bg-accent-cyan/5">
 						<User class="h-3.5 w-3.5 text-accent-cyan" />
@@ -190,7 +204,7 @@
 							</div>
 						</div>
 					</div>
-				{:else if sending}
+				{:else if sending && !msg.error}
 					<div class="flex items-start gap-3">
 						<div class="flex h-7 w-7 shrink-0 items-center justify-center border border-accent-green/20 bg-accent-green/5">
 							<Bot class="h-3.5 w-3.5 text-accent-green" />
@@ -203,6 +217,9 @@
 							</div>
 						</div>
 					</div>
+				{/if}
+				{#if msg.error}
+					<KozmoAnswerError error={msg.error} onRetry={() => retryMessage(msg)} disabled={sending} />
 				{/if}
 			{/each}
 
@@ -221,7 +238,7 @@
 				class="flex-1 resize-none border border-border-dim bg-void px-3 py-2 text-xs text-text-primary placeholder:text-text-faint focus:border-accent-green focus:outline-none"
 			></textarea>
 			<button
-				onclick={sendMessage}
+				onclick={() => sendMessage()}
 				disabled={sending || !inputValue.trim()}
 				class="flex h-9 w-9 shrink-0 items-center justify-center border border-accent-green/30 bg-accent-green/10 text-accent-green transition-all hover:bg-accent-green/20 disabled:opacity-30 disabled:cursor-not-allowed"
 			>
