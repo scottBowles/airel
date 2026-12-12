@@ -41,6 +41,7 @@ type Step = { shot?: string | false; timeout?: number; on?: string } & (
 	| { press: string } // a key or chord: Enter, Escape, Control+k, Meta+k; into `on` if given
 	| { hover: string }
 	| { goto: string } // a path on the app
+	| { reload: true } // reload the current URL, e.g. to check what was saved
 	| { wait: string | number } // a selector to become visible, or milliseconds
 	| { waitUrl: string } // part of the URL to reach
 	| { expect: string; text?: string; count?: number } // assert visible; text matches ignoring case
@@ -217,6 +218,7 @@ async function run(step: Step, timeout: number): Promise<string | void> {
 	if ('hover' in step) return await page.locator(step.hover).first().hover({ timeout });
 	if ('goto' in step)
 		return void (await page.goto(new URL(step.goto, baseUrl).href, { waitUntil: 'networkidle' }));
+	if ('reload' in step) return void (await page.reload({ waitUntil: 'networkidle' }));
 	if ('wait' in step)
 		return await (typeof step.wait === 'number'
 			? page.waitForTimeout(step.wait)

@@ -9,6 +9,7 @@ import functools
 from unittest import TestCase
 from unittest.mock import create_autospec, patch
 
+from django.test import override_settings
 from openai import OpenAI
 from openai.types import CreateEmbeddingResponse
 from openai.types.audio import TranscriptionVerbose
@@ -175,6 +176,9 @@ class AiModuleContractTests(TestCase):
 
 class ClientConstructionTests(TestCase):
     def setUp(self):
+        real_ai = override_settings(FAKE_AI=False)  # AIREL_FAKE_AI=1 in cloud .env
+        real_ai.enable()
+        self.addCleanup(real_ai.disable)
         ai.get_client.cache_clear()
         self.addCleanup(ai.get_client.cache_clear)
 

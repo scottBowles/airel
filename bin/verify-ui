@@ -59,6 +59,12 @@ doctor() {
 	label="dev sign-in works (DEBUG on, seed user dm exists)" check $PY api/manage.py dev_login dm --json
 	label="dev sign-in works for player" check $PY api/manage.py dev_login player --json
 	label="headless Chromium launches" check bash -c 'cd web && node scripts/browse.ts --check-browser'
+	# Kozmo's answers come from OpenAI, or from nucleus/fake_ai.py with AIREL_FAKE_AI=1.
+	if [ "$($PY api/manage.py shell -v0 -c 'from django.conf import settings; print(settings.FAKE_AI)' 2>/dev/null)" = True ]; then
+		echo "note AI answers are fake (AIREL_FAKE_AI=1): Kozmo answers quote what retrieval found"
+	else
+		echo "note AI answers call OpenAI: they need a real OPENAI_API_KEY and network access"
+	fi
 	if ours; then
 		echo "ok   servers started by bin/verify-ui up (honcho pid $(cat "$PIDFILE"))"
 	else
