@@ -9,7 +9,7 @@ The proof is the page itself: the changed page loads, shows the change, and has 
 
 ## 1. Servers up
 
-- In a cloud session, Postgres, Redis, dependencies and the seed come from `bin/cloud-session-start.sh` (a SessionStart hook). If `/tmp/cloud-session-start.status` is missing, run `bash bin/cloud-session-start.sh` from the repo first.
+- In a cloud session, first run `bash bin/cloud-session-start.sh` from the repo. It brings up Postgres, Redis, dependencies and the seed, and is instant when they are already up.
 - **api** on 8000 and **web** on 5173 (`Procfile.dev`). With the Browser pane: `preview_start` with `api`, then `web` (`.claude/launch.json`). Without it: `api/.venv/bin/honcho -f Procfile.dev start api web` in the background.
 - Done when `curl -s localhost:8000/healthcheck/` prints `OK` and `curl -so /dev/null -w '%{http_code}' localhost:5173/` prints `200`.
 

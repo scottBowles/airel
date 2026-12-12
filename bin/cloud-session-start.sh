@@ -3,18 +3,21 @@
 # Starts Postgres and Redis, writes placeholder .env files, installs api/ and web/ dependencies
 # when their manifests changed, migrates and seeds the database, and checks headless Chromium. System tools come from bin/cloud-setup.sh.
 # Its stdout reaches the agent's context, so it ends with a one-line status; details go to $LOG.
-# It runs from two hooks: the repo's own and the user-level copy bin/cloud-setup.sh installs (for
-# sessions that start outside the repo). Once it has run in a container, later runs reprint the
-# status line; --force runs it again. Safe to run by hand: bash bin/cloud-session-start.sh
+# It runs from bin/cloud-setup.sh (fresh containers, including project threads, which run no
+# hooks) and from the repo's SessionStart hook (sessions that start in the repo). A resumed
+# session restarts the container with no services and runs neither, so run it by hand then:
+# bash bin/cloud-session-start.sh. When it has already run and Postgres and Redis are up, it
+# only reprints its status line; otherwise the rerun is quick, as dependencies are cached.
+# --force always runs it all.
 [ "${CLAUDE_CODE_REMOTE:-}" = "true" ] || exit 0
-# The repo is this script's parent: $CLAUDE_PROJECT_DIR is the session's folder, maybe not the repo.
+# The repo is this script's parent; the caller's folder may not be the repo.
 cd "$(dirname "$0")/.." || exit 1
 
 LOG=/tmp/cloud-session-start.log
 STATUS=/tmp/cloud-session-start.status
 exec 9>/tmp/cloud-session-start.lock
 flock -w 900 9 # a concurrent run waits, then reprints this one's status
-if [ "${1:-}" != --force ] && [ -s "$STATUS" ]; then
+if [ "${1:-}" != --force ] && [ -s "$STATUS" ] && pg_isready -q -h 127.0.0.1 && redis-cli ping >/dev/null 2>&1; then
 	cat "$STATUS"
 	exit 0
 fi
@@ -26,9 +29,10 @@ as_pg() { sudo_ su postgres -c "$1"; }
 hash_of() { cat "$@" 2>/dev/null | sha256sum | cut -d' ' -f1; }
 
 # Services. The cloud cache keeps files, not processes, so start them every session.
-# 9>&-: the daemons would otherwise inherit the lock and hold it for the container's life.
-sudo_ service postgresql start >/dev/null 9>&- || log "postgresql failed to start"
-sudo_ service redis-server start >/dev/null 9>&- || log "redis failed to start"
+# 3>&- 9>&-: the daemons would otherwise inherit the caller's stdout and the lock, holding
+# them open for the container's life (the caller never sees EOF; the next run never gets the lock).
+sudo_ service postgresql start >/dev/null 3>&- 9>&- || log "postgresql failed to start"
+sudo_ service redis-server start >/dev/null 3>&- 9>&- || log "redis failed to start"
 
 # Database: a superuser role, so tests can create their database and the vector extension.
 as_pg "psql -tAc \"SELECT 1 FROM pg_roles WHERE rolname='airel'\"" | grep -q 1 ||
