@@ -1,0 +1,12 @@
+[
+	{ "expect": "role=heading[name=\"CHRONICLE\"]", "shot": "list" },
+	{ "expect": "role=link[name=/Session \\d/]", "count": 3, "shot": false },
+	{ "click": "role=link[name=/Session 2: The Tide Compass/]", "shot": false },
+	{ "waitUrl": "/chronicle/", "shot": false },
+	{ "expect": "role=heading[name=\"Session 2: The Tide Compass\"]", "shot": "log" },
+	{ "expect": "role=complementary", "text": "Teo Vance", "shot": false },
+	{ "click": "role=complementary >> role=link[name=\"Teo Vance\"]", "shot": false },
+	{ "expect": "role=heading[name=\"Teo Vance\"]", "shot": "linked-character" },
+	{ "goto": "/chronicle?view=timeline", "shot": false },
+	{ "expect": "main", "text": "Into the Deep", "shot": "timeline-view" }
+]

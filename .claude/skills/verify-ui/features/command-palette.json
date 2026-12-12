@@ -1,0 +1,9 @@
+[
+	{ "press": "Control+k", "shot": "palette-open" },
+	{ "expect": "role=dialog", "shot": false },
+	{ "type": "Siraen", "shot": false },
+	{ "expect": "role=dialog", "text": "Siraen", "shot": "search-results" },
+	{ "press": "Enter", "shot": false },
+	{ "waitUrl": "/database/characters/", "shot": false },
+	{ "expect": "role=heading[name=\"Siraen\"]", "shot": "character-page" }
+]

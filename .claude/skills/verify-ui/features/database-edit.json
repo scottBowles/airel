@@ -1,0 +1,17 @@
+[
+	{ "expect": "role=heading[name=\"Teo Vance\"]", "shot": "before" },
+	{ "click": "role=button[name=\"UPDATE RECORD\"]", "shot": false },
+	{ "expect": "text=EDITING", "shot": false },
+	{ "fill": "[placeholder=\"Description...\"]", "value": "A fixer with debts everywhere. VERIFY-EDIT", "shot": "editing" },
+	{ "click": "role=button[name=\"Commit\"]", "shot": false },
+	{ "expect": "role=button[name=\"UPDATE RECORD\"]", "shot": "committed" },
+	{ "goto": "/database/characters", "shot": false },
+	{ "expect": "role=link[name=/Teo Vance/]", "text": "VERIFY-EDIT", "shot": "list-shows-edit" },
+	{ "click": "role=link[name=/Teo Vance/]", "shot": false },
+	{ "click": "role=button[name=\"UPDATE RECORD\"]", "shot": false },
+	{ "expect": "text=EDITING", "shot": false },
+	{ "fill": "[placeholder=\"Description...\"]", "value": "A fixer with debts everywhere.", "shot": false },
+	{ "click": "role=button[name=\"Commit\"]", "shot": false },
+	{ "expect": "role=button[name=\"UPDATE RECORD\"]", "shot": false },
+	{ "gone": "text=VERIFY-EDIT", "shot": "restored" }
+]
