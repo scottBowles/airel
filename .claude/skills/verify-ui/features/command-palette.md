@@ -19,7 +19,7 @@ From any page, a signed-in user opens a search dialog, finds a character, place,
 Preconditions: the seed world, signed in as `dm` or `player`.
 
 ```sh
-node scripts/browse.ts / --as dm --out-dir /tmp/verify/palette --steps ../.claude/skills/verify-ui/features/command-palette.json
+node scripts/browse.ts / --as dm --out-dir /tmp/verify-ui/evidence/palette --steps ../.claude/skills/verify-ui/features/command-palette.json
 ```
 
 - **Open.** `{"press": "Control+k"}`. A `role=dialog` appears with focus in the query box.

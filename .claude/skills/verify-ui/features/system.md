@@ -20,7 +20,7 @@ The `/system` page draws the Airel system in 3D. A user orbits and zooms the cam
 Preconditions: any user, including `anon`. Give it `--timeout 15000`: under software WebGL every step is slow.
 
 ```sh
-node scripts/browse.ts /system --as player --timeout 15000 --out-dir /tmp/verify/system --steps ../.claude/skills/verify-ui/features/system.json
+node scripts/browse.ts /system --as player --timeout 15000 --out-dir /tmp/verify-ui/evidence/system --steps ../.claude/skills/verify-ui/features/system.json
 ```
 
 - **Camera.** `{"drag": [[640,400],[900,300]], "on": "canvas"}` turns the view; `{"wheel": -800, "on": "canvas"}` zooms in. Compare the screenshots before and after.
