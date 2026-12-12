@@ -35,17 +35,47 @@ export type Orbiter = {
 	/** Starting angle and orbit tilt, degrees. */
 	phase: number;
 	tilt: number;
+	/**
+	 * How oval its orbit is (0 is a circle), with its sun at one focus, and the direction of its
+	 * nearest point, degrees. Chosen to look less regular, small enough that no orbits cross.
+	 */
+	ecc: number;
+	peri: number;
 	/** City lights: glow only on the night side. */
 	nightLights?: boolean;
 	/** Keeps one face to its sun (Janus): it doesn't spin, and `face` is set for that. */
 	tidal?: boolean;
+	/**
+	 * Length of its day, in seconds of the layout's clock (Magmus's year is 60; the view runs
+	 * that clock 15 times slower at 1×). The canon gives no day lengths; these are chosen to look
+	 * right, with only a few days to a year, which no real planet has (Earth has 365) but lets
+	 * both be seen at once. Unset: it turns with its orbit (the twins, which circle each other).
+	 */
+	day?: number;
+	/**
+	 * Axial tilt, degrees: how far its axis leans from upright to its orbit. The axis points the
+	 * same way in space all year, so each pole has its turn towards the sun: seasons. Magmus has
+	 * seasons in the logs; the rest are chosen.
+	 */
+	axis?: number;
 };
 
 // The sketch numbers the planets 1–10 from the Yellow Sun outward, through the belt, then in to
 // the Red Sun. Hyang Wan isn't on it; it's put between Terran and Gonhirrim. Felucia and Terran
 // are drawn at the same distance; they're spread apart here.
 export const PLANETS: Orbiter[] = [
-	{ slug: 'magmus', look: MAGMUS, sun: 'yellow', distance: 0.1, phase: 40, tilt: 1.5 },
+	{
+		slug: 'magmus',
+		look: MAGMUS,
+		sun: 'yellow',
+		distance: 0.1,
+		phase: 40,
+		tilt: 1.5,
+		ecc: 0.1,
+		peri: 30,
+		day: 40,
+		axis: 14
+	},
 	{
 		slug: 'felucia',
 		look: FELUCIA,
@@ -53,7 +83,11 @@ export const PLANETS: Orbiter[] = [
 		distance: 0.17,
 		phase: 200,
 		tilt: -1,
-		nightLights: true
+		ecc: 0.04,
+		peri: 200,
+		nightLights: true,
+		day: 36,
+		axis: 20
 	},
 	{
 		slug: 'terran',
@@ -62,7 +96,11 @@ export const PLANETS: Orbiter[] = [
 		distance: 0.22,
 		phase: 120,
 		tilt: 2,
-		nightLights: true
+		ecc: 0.03,
+		peri: 110,
+		nightLights: true,
+		day: 32,
+		axis: 23
 	},
 	{
 		slug: 'hyang-wan',
@@ -71,9 +109,24 @@ export const PLANETS: Orbiter[] = [
 		distance: 0.27,
 		phase: 300,
 		tilt: -2,
-		nightLights: true
+		ecc: 0.05,
+		peri: 300,
+		nightLights: true,
+		day: 20,
+		axis: 4
 	},
-	{ slug: 'gonhirrim', look: GONHIRRIM, sun: 'yellow', distance: 0.35, phase: 150, tilt: 1 },
+	{
+		slug: 'gonhirrim',
+		look: GONHIRRIM,
+		sun: 'yellow',
+		distance: 0.35,
+		phase: 150,
+		tilt: 1,
+		ecc: 0.07,
+		peri: 80,
+		day: 28,
+		axis: 26
+	},
 	{
 		slug: 'didymus',
 		look: DIDYMUS_PRIME,
@@ -81,6 +134,8 @@ export const PLANETS: Orbiter[] = [
 		distance: 0.14,
 		phase: 250,
 		tilt: -2.5,
+		ecc: 0.09,
+		peri: 160,
 		nightLights: true
 	},
 	{
@@ -90,6 +145,8 @@ export const PLANETS: Orbiter[] = [
 		distance: 0.22,
 		phase: 20,
 		tilt: 1,
+		ecc: 0.02,
+		peri: 250,
 		nightLights: true,
 		tidal: true
 	},
@@ -100,7 +157,11 @@ export const PLANETS: Orbiter[] = [
 		distance: 0.36,
 		phase: 100,
 		tilt: -1.5,
-		nightLights: true
+		ecc: 0.07,
+		peri: 20,
+		nightLights: true,
+		day: 44,
+		axis: 9
 	},
 	{
 		slug: 'mystra',
@@ -109,7 +170,11 @@ export const PLANETS: Orbiter[] = [
 		distance: 0.43,
 		phase: 190,
 		tilt: 2,
-		nightLights: true
+		ecc: 0.05,
+		peri: 230,
+		nightLights: true,
+		day: 30,
+		axis: 32
 	}
 ];
 
