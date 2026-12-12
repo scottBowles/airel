@@ -14,6 +14,14 @@ To see a change in the running app, signed in as a test user (Google sign-in can
 
 The frontend's `web/schema.graphql` is pulled from the running backend by Houdini. A change to a GraphQL type in `api/` usually needs matching query and UI changes in `web/`, so do both in the same change.
 
+## Cloud sessions
+
+**Before running the app or tests in a Claude Code cloud session, run `bash bin/cloud-session-start.sh` from the repo.** It prints one status line. It finishes almost at once when setup is done and Postgres and Redis are up. After a resume, the container restarts with no services, and the script starts them again in about 10 seconds. Details are in `/tmp/cloud-session-start.log`; `--force` reruns everything.
+
+- **Environment setup script** (the Airel environment's settings): two lines that run `bin/cloud-setup.sh` from the checkout, so edit that file, not the environment. It runs only in a fresh container. It installs Postgres 18 + pgvector (needs `apt.postgresql.org` in the environment's allowed domains; without it, it falls back to 16), Chromium's libraries, `vp` and Python 3.14, then runs `bin/cloud-session-start.sh` so the app is ready when the session starts.
+- **`bin/cloud-session-start.sh`** starts Postgres and Redis, writes placeholder `.env` files, installs dependencies when their lockfiles changed, migrates and seeds.
+- **Hooks**: project threads run no hooks from `.claude/settings.json` (Claude there isn't a CLI session in the container), so neither the SessionStart hook nor the merge guard applies. Sessions started in the repo run both.
+
 ## Pull requests
 
 Commit, push and open PRs only when the task asks for them. A PR you open stays open: the user reviews and merges every PR (a hook, `bin/block-pr-merge.sh`, blocks merge calls). For a PR that builds on another unmerged one, branch from that PR's branch and open the new PR against it.

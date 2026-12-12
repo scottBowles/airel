@@ -1,13 +1,16 @@
 # rag_chat/management/commands/process_content.py
-import json
 
-from django.apps import apps
+from django.contrib.contenttypes.models import ContentType
 from django.core.management.base import BaseCommand
 
 from rag_chat.content_processors import CONTENT_PROCESSORS
 from rag_chat.models import ContentChunk
 from rag_chat.tasks import (
+    CONTENT_MODELS,
     cleanup_orphaned_chunks,
+    get_content_model,
+    get_content_object,
+    get_content_objects,
     process_all_content,
     process_content,
 )
@@ -170,8 +173,6 @@ class Command(BaseCommand):
 
                     self.stdout.write(f"Processing {i}/{total}: {title}")
 
-                    from rag_chat.tasks import process_content
-
                     result = process_content(content_type, object_id, options["force"])
 
                     status_style = (
@@ -208,9 +209,9 @@ class Command(BaseCommand):
 
         # New ContentChunk statistics
         chunk_stats = (
-            ContentChunk.objects.values("content_type")
+            ContentChunk.objects.values("content_type__model")
             .annotate(count=Count("id"))
-            .order_by("content_type")
+            .order_by("content_type__model")
         )
 
         self.stdout.write("Content Chunks by Type:")
@@ -218,27 +219,16 @@ class Command(BaseCommand):
         for stat in chunk_stats:
             count = stat["count"]
             total_chunks += count
-            self.stdout.write(f"  {stat['content_type']}: {count}")
+            self.stdout.write(f"  {stat['content_type__model']}: {count}")
 
         self.stdout.write(f"\nTotal chunks: {total_chunks}")
 
         # Show available objects by type
         self.stdout.write("\nAvailable Objects by Type:")
-        for content_type in [
-            "gamelog",
-            "character",
-            "place",
-            "item",
-            "artifact",
-            "race",
-            "association",
-        ]:
+        for content_type in CONTENT_MODELS:
             try:
-                objects = self.get_objects_to_process(
-                    content_type, force_reprocess=True
-                )
+                total_objects = get_content_model(content_type).objects.count()
                 processed_objects = self.get_processed_object_count(content_type)
-                total_objects = len(objects) + processed_objects
 
                 self.stdout.write(
                     f"  {content_type}: {total_objects} total, {processed_objects} processed"
@@ -248,85 +238,22 @@ class Command(BaseCommand):
 
     def get_object(self, content_type, object_id):
         """Get a single object by type and ID"""
-        model_map = {
-            "gamelog": ("nucleus", "GameLog"),
-            "character": ("character", "Character"),  # Adjust app names as needed
-            "place": ("place", "Place"),
-            "item": ("item", "Item"),
-            "artifact": ("item", "Artifact"),
-            "race": ("race", "Race"),
-            "association": ("association", "Association"),
-        }
-
-        if content_type not in model_map:
-            return None
-
-        try:
-            app_label, model_name = model_map[content_type]
-            model = apps.get_model(app_label, model_name)
-            return model.objects.get(id=object_id)
-        except Exception:
-            return None
+        return get_content_object(content_type, object_id)
 
     def get_objects_to_process(self, content_type, force_reprocess=False, limit=None):
         """Get objects that need processing"""
-        model_map = {
-            "gamelog": ("nucleus", "GameLog"),
-            "character": ("character", "Character"),
-            "place": ("place", "Place"),
-            "item": ("item", "Item"),
-            "artifact": ("item", "Artifact"),
-            "race": ("race", "Race"),
-            "association": ("association", "Association"),
-        }
-
-        if content_type not in model_map:
-            return []
-
-        try:
-            app_label, model_name = model_map[content_type]
-            model = apps.get_model(app_label, model_name)
-
-            queryset = model.objects.all()
-
-            # Filter out already processed objects unless forcing reprocess
-            if not force_reprocess:
-                processed_ids = (
-                    ContentChunk.objects.filter(content_type=content_type)
-                    .values_list("object_id", flat=True)
-                    .distinct()
-                )
-
-                processed_ids = [int(id) for id in processed_ids if id.isdigit()]
-                queryset = queryset.exclude(id__in=processed_ids)
-
-            # Apply ordering
-            if hasattr(model, "game_date"):
-                queryset = queryset.order_by("game_date")
-            elif hasattr(model, "name"):
-                queryset = queryset.order_by("name")
-            elif hasattr(model, "title"):
-                queryset = queryset.order_by("title")
-
-            if limit:
-                queryset = queryset[:limit]
-
-            return list(queryset)
-
-        except Exception as e:
-            self.stdout.write(
-                self.style.ERROR(f"Failed to get {content_type} objects: {str(e)}")
-            )
-            return []
+        return get_content_objects(content_type, force_reprocess, limit)
 
     def get_processed_object_count(self, content_type):
         """Get count of already processed objects"""
-        try:
-            return (
-                ContentChunk.objects.filter(content_type=content_type)
-                .values("object_id")
-                .distinct()
-                .count()
-            )
-        except Exception:
+        model = get_content_model(content_type)
+        if model is None:
             return 0
+        return (
+            ContentChunk.objects.filter(
+                content_type=ContentType.objects.get_for_model(model)
+            )
+            .values("object_id")
+            .distinct()
+            .count()
+        )

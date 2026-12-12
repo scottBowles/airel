@@ -15,7 +15,7 @@ The surface is the web UI at `http://localhost:5173`, backed by the GraphQL api 
 bin/verify-ui up
 ```
 
-It migrates, runs `seed_dev`, starts **api** (8000) and **web** (5173) from `Procfile.dev` in the background, waits until the api answers GraphQL and the web serves `/` (about 25 s on a cold Vite), then runs the doctor. Postgres and Redis must already run: cloud sessions start them in `bin/cloud-session-start.sh` (a project thread that starts outside the repo has to run that by hand first: `CLAUDE_PROJECT_DIR=$PWD bash bin/cloud-session-start.sh`).
+It migrates, runs `seed_dev`, starts **api** (8000) and **web** (5173) from `Procfile.dev` in the background, waits until the api answers GraphQL and the web serves `/` (about 25 s on a cold Vite), then runs the doctor. Postgres and Redis must already run. In a cloud session, first run `bash bin/cloud-session-start.sh` from the repo: it brings up Postgres, Redis, dependencies and the seed, and is instant when they are already up.
 
 Ports are fixed, so only one instance can run. `up` refuses when something it didn't start already serves 8000 or 5173: run the doctor and use that instance, but don't stop it or mutate data you didn't seed.
 
