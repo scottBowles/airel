@@ -2,8 +2,8 @@
 # Setup script for the Claude Code cloud environment. The environment's own setup script is a
 # two-line wrapper that runs this file from the checkout (see AGENTS.md, "Cloud sessions"), so
 # edits here take effect in the next fresh container. Runs as root on Ubuntu 24.04 before the
-# session starts. It installs system tools and registers the repo's hooks for the user (below);
-# per-session project setup (services, .env, dependencies) is bin/cloud-session-start.sh.
+# session starts, in fresh containers only (not when a session resumes). It installs system
+# tools, then runs bin/cloud-session-start.sh (services, .env, dependencies, migrate, seed).
 set -uo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
@@ -50,24 +50,14 @@ if [ "${1:-}" = blender ]; then
 	exit 0
 fi
 
-# Project threads and some other cloud sessions start in the folder above the checkout, so the
-# repo's .claude/settings.json (its SessionStart setup and PreToolUse guards) doesn't load. Copy
-# its hooks into the user settings with absolute paths, so they run wherever the session starts,
-# and import AGENTS.md into the user CLAUDE.md. Where the repo is the project too, the hooks run
-# twice: cloud-session-start.sh runs once per container, and the guards are harmless twice.
-install_user_settings() {
-	local repo settings=$HOME/.claude/settings.json memory=$HOME/.claude/CLAUDE.md
-	repo=$(cd "$(dirname "$0")/.." && pwd) || return
-	mkdir -p "$HOME/.claude"
-	[ -s "$settings" ] || echo '{}' >"$settings"
-	jq --arg dir "$repo" --slurpfile repo "$repo/.claude/settings.json" '
-		.hooks = (reduce ($repo[0].hooks | to_entries[]) as $e (.hooks // {};
-			.[$e.key] = ((.[$e.key] // []) + ($e.value | walk(if type == "string" then gsub("\\$CLAUDE_PROJECT_DIR"; $dir) else . end)) | unique)))
-	' "$settings" >"$settings.tmp" && mv "$settings.tmp" "$settings" || echo "cloud-setup: user hooks install failed" >&2
-	grep -qF "@$repo/AGENTS.md" "$memory" 2>/dev/null ||
-		printf '\n# Airel\nThe Airel repo is checked out at %s. Its instructions:\n@%s/AGENTS.md\n' "$repo" "$repo" >>"$memory"
-}
-install_user_settings
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+
+# Project threads start in the folder above the checkout, where the repo's CLAUDE.md doesn't
+# load until a file in the repo is read. Import AGENTS.md into the user CLAUDE.md as well.
+memory=$HOME/.claude/CLAUDE.md
+mkdir -p "$HOME/.claude"
+grep -qF "@$REPO/AGENTS.md" "$memory" 2>/dev/null ||
+	printf '\n# Airel\nThe Airel repo is checked out at %s. Its instructions:\n@%s/AGENTS.md\n' "$REPO" "$REPO" >>"$memory"
 
 # Both use apt, so they run one after the other.
 { install_postgres; install_chromium_deps; } &
@@ -87,4 +77,8 @@ install_python() {
 install_python &
 
 wait
+
+# Project threads run no SessionStart hooks (Claude isn't a CLI session there), so do the
+# per-session setup here, before the session starts. Its status line lands in the setup log.
+CLAUDE_CODE_REMOTE=true bash "$REPO/bin/cloud-session-start.sh"
 exit 0

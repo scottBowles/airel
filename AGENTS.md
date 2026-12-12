@@ -16,11 +16,11 @@ The frontend's `web/schema.graphql` is pulled from the running backend by Houdin
 
 ## Cloud sessions
 
-Claude Code cloud sessions (claude.ai/code, project threads) set themselves up; nothing to run by hand.
+**Before running the app or tests in a Claude Code cloud session, run `bash bin/cloud-session-start.sh` from the repo.** It prints one status line. It finishes almost at once when setup is done and Postgres and Redis are up. After a resume, the container restarts with no services, and the script starts them again in about 10 seconds. Details are in `/tmp/cloud-session-start.log`; `--force` reruns everything.
 
-- **Environment setup script** (the Airel environment's settings): two lines that run `bin/cloud-setup.sh` from the checkout, so edit that file, not the environment. It installs Postgres 18 + pgvector (needs `apt.postgresql.org` in the environment's allowed domains; without it, it falls back to 16), Chromium's libraries, `vp` and Python 3.14. It also copies this repo's hooks from `.claude/settings.json` into the user's `~/.claude/settings.json` with absolute paths, and imports this file into `~/.claude/CLAUDE.md`, because project threads start in the folder above the checkout, where the repo's own settings and `CLAUDE.md` don't load.
-- **SessionStart hook**: `bin/cloud-session-start.sh` starts Postgres and Redis, writes placeholder `.env` files, installs dependencies, migrates and seeds. It runs once per container (later runs reprint its status line) and prints one line saying ready or what failed; details are in `/tmp/cloud-session-start.log`.
-- If that status line is missing or reports a failure, run `bash bin/cloud-session-start.sh --force` from the repo, then start the servers as in "Running locally".
+- **Environment setup script** (the Airel environment's settings): two lines that run `bin/cloud-setup.sh` from the checkout, so edit that file, not the environment. It runs only in a fresh container. It installs Postgres 18 + pgvector (needs `apt.postgresql.org` in the environment's allowed domains; without it, it falls back to 16), Chromium's libraries, `vp` and Python 3.14, then runs `bin/cloud-session-start.sh` so the app is ready when the session starts.
+- **`bin/cloud-session-start.sh`** starts Postgres and Redis, writes placeholder `.env` files, installs dependencies when their lockfiles changed, migrates and seeds.
+- **Hooks**: project threads run no hooks from `.claude/settings.json` (Claude there isn't a CLI session in the container), so neither the SessionStart hook nor the merge guard applies. Sessions started in the repo run both.
 
 ## Pull requests
 
