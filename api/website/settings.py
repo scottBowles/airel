@@ -57,6 +57,11 @@ OPENAI_CHEAP_CHAT_MODEL = os.environ.get("OPENAI_CHEAP_CHAT_MODEL")
 # DEBUG = os.environ.get("DJANGO_DEBUG", "") != "False"
 DEBUG = "RENDER" not in os.environ and "COOLIFY_URL" not in os.environ
 
+# AIREL_FAKE_AI=1 swaps OpenAI for nucleus.fake_ai, so Kozmo and the rest of the
+# AI features answer without a key or network (cloud sessions, verification).
+# Never in production: DEBUG is off there, and then the variable is ignored.
+FAKE_AI = DEBUG and os.environ.get("AIREL_FAKE_AI") == "1"
+
 CSRF_TRUSTED_ORIGINS = [
     "https://airel.onrender.com",
     "https://api.airel.vip",

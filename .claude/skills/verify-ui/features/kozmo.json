@@ -3,5 +3,7 @@
 	{ "fill": "role=textbox[name=\"Ask Kozmo anything...\"]", "value": "Who is Teo Vance?", "shot": false },
 	{ "press": "Enter", "on": "role=textbox[name=\"Ask Kozmo anything...\"]", "shot": false },
 	{ "waitUrl": "/kozmo/", "shot": "sent" },
-	{ "expect": "main", "text": "fixer", "timeout": 60000, "shot": "answer" }
+	{ "expect": "main", "text": "fixer", "timeout": 60000, "shot": "answer" },
+	{ "reload": true, "shot": false },
+	{ "expect": "main", "text": "fixer", "shot": "answer-saved" }
 ]

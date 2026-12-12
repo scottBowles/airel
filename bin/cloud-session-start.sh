@@ -32,7 +32,13 @@ DATABASE_URL=postgres://airel:airel@127.0.0.1:5432/airel
 REDIS_URL=redis://127.0.0.1:6379/0
 SECRET_KEY=cloud-session-only
 OPENAI_API_KEY=placeholder
+AIREL_FAKE_AI=1
 EOF
+fi
+# The key is a placeholder and api.openai.com is blocked, so answer AI calls with
+# nucleus/fake_ai.py. Also added to an api/.env written before this line existed.
+if grep -q '^OPENAI_API_KEY=placeholder$' api/.env && ! grep -q '^AIREL_FAKE_AI=' api/.env; then
+	echo "AIREL_FAKE_AI=1" >>api/.env
 fi
 if [ ! -f web/.env ]; then
 	cat >web/.env <<'EOF'
@@ -92,7 +98,7 @@ pg_note=
 (cd web && vp exec houdini generate) || log "houdini generate failed"
 
 if [ ${#failed[@]} -eq 0 ]; then
-	echo "Cloud session ready: Postgres ${pg_version:-?}${pg_note} + pgvector, Redis, api/.venv, web/node_modules, migrations, seed users dm/player, Chromium, \$houdini runtime. To check UI, use the verify-ui skill. .env files hold placeholder keys only." >&3
+	echo "Cloud session ready: Postgres ${pg_version:-?}${pg_note} + pgvector, Redis, api/.venv, web/node_modules, migrations, seed users dm/player, Chromium, \$houdini runtime. To check UI, use the verify-ui skill. .env files hold placeholder keys only; AI calls get fake answers (AIREL_FAKE_AI=1)." >&3
 else
 	printf 'Cloud session setup had failures (details in %s):\n' "$LOG" >&3
 	printf -- '- %s\n' "${failed[@]}" >&3

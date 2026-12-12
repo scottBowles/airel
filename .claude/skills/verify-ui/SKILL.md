@@ -65,7 +65,7 @@ Each step has one action. Selectors are Playwright selectors: use roles and acce
 | `{"fill": sel, "value": "…"}` | replace an input's text |
 | `{"type": "…"}` | type into whatever has focus |
 | `{"press": "Enter"}` | a key or chord (`Control+k`, `Escape`); into `"on": sel` if given |
-| `{"hover": sel}`, `{"goto": "/path"}` | hover; navigate |
+| `{"hover": sel}`, `{"goto": "/path"}`, `{"reload": true}` | hover; navigate; reload the current URL (check what was saved) |
 | `{"wait": sel}` or `{"wait": 1500}` | until visible, or milliseconds |
 | `{"waitUrl": "/database/"}` | until the URL contains it |
 | `{"expect": sel, "text": "…", "count": n}` | assert visible; text matches ignoring case (CSS uppercases a lot here) |
