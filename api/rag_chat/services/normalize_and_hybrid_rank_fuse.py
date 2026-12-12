@@ -1,3 +1,4 @@
+import statistics
 from dataclasses import dataclass
 from typing import Dict, NamedTuple, Sequence
 
@@ -7,7 +8,6 @@ from item.models import Artifact, Item
 from nucleus.models import GameLog
 from place.models import Place
 from race.models import Race
-
 
 EntityOrGameLog = GameLog | Association | Character | Place | Item | Artifact | Race
 
@@ -38,13 +38,11 @@ def remove_results_more_than_stddev_below_mean(
     if not elements:
         return []
 
-    mean_score = sum(s.score for s in elements) / len(elements)
-    stddev = (
-        (sum((s.score - mean_score) ** 2 for s in elements) / len(elements)) ** 0.5
-        if elements
-        else 1
-    )
-    return [s for s in elements if s.score > mean_score - stddev]
+    scores = [s.score for s in elements]
+    # statistics computes exactly, so tied scores give a stddev of exactly 0.
+    # Keep scores at the cutoff (>=): when all scores tie, none is "below" the mean.
+    cutoff = statistics.mean(scores) - statistics.pstdev(scores)
+    return [s for s in elements if s.score >= cutoff]
 
 
 def hybrid_rank_fuse(

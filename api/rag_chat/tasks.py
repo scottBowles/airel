@@ -282,21 +282,10 @@ def cleanup_orphaned_chunks():
 
         try:
             # Get the model and ContentType instance
-            model_map = {
-                "gamelog": ("nucleus", "GameLog"),
-                "character": ("character", "Character"),
-                "place": ("place", "Place"),
-                "item": ("item", "Item"),
-                "artifact": ("item", "Artifact"),
-                "race": ("race", "Race"),
-                "association": ("association", "Association"),
-            }
-
-            if content_type_str not in model_map:
+            model = get_content_model(content_type_str)
+            if model is None:
                 continue
 
-            app_label, model_name = model_map[content_type_str]
-            model = apps.get_model(app_label, model_name)
             content_type_obj = ContentType.objects.get_for_model(model)
 
             # Get all chunk object_ids for this content type
@@ -347,25 +336,31 @@ def cleanup_orphaned_chunks():
 
 # Helper functions
 
+CONTENT_MODELS = {
+    "gamelog": ("nucleus", "GameLog"),
+    "character": ("character", "Character"),
+    "place": ("place", "Place"),
+    "item": ("item", "Item"),
+    "artifact": ("item", "Artifact"),
+    "race": ("race", "Race"),
+    "association": ("association", "Association"),
+}
+
+
+def get_content_model(content_type: str):
+    """The model class for a content type key such as "gamelog", or None."""
+    if content_type not in CONTENT_MODELS:
+        return None
+    return apps.get_model(*CONTENT_MODELS[content_type])
+
 
 def get_content_object(content_type: str, object_id: str):
     """Get a content object by type and ID"""
-    model_map = {
-        "gamelog": ("nucleus", "GameLog"),
-        "character": ("character", "Character"),  # Adjust app names as needed
-        "place": ("place", "Place"),
-        "item": ("item", "Item"),
-        "artifact": ("item", "Artifact"),
-        "race": ("race", "Race"),
-        "association": ("association", "Association"),
-    }
-
-    if content_type not in model_map:
+    model = get_content_model(content_type)
+    if model is None:
         return None
 
     try:
-        app_label, model_name = model_map[content_type]
-        model = apps.get_model(app_label, model_name)
         return model.objects.get(pk=object_id)
     except Exception:
         return None
@@ -375,23 +370,11 @@ def get_content_objects(
     content_type: str, force_reprocess: bool = False, limit: int = None
 ):
     """Get objects to process for a given content type"""
-    model_map = {
-        "gamelog": ("nucleus", "GameLog"),
-        "character": ("character", "Character"),
-        "place": ("place", "Place"),
-        "item": ("item", "Item"),
-        "artifact": ("item", "Artifact"),
-        "race": ("race", "Race"),
-        "association": ("association", "Association"),
-    }
-
-    if content_type not in model_map:
+    model = get_content_model(content_type)
+    if model is None:
         return []
 
     try:
-        app_label, model_name = model_map[content_type]
-        model = apps.get_model(app_label, model_name)
-
         # Get the ContentType instance for this model
         content_type_obj = ContentType.objects.get_for_model(model)
 
@@ -428,22 +411,11 @@ def get_content_objects(
 
 def get_valid_object_ids(content_type: str):
     """Get valid object IDs for a content type"""
-    model_map = {
-        "gamelog": ("nucleus", "GameLog"),
-        "character": ("character", "Character"),
-        "place": ("place", "Place"),
-        "item": ("item", "Item"),
-        "artifact": ("item", "Artifact"),
-        "race": ("race", "Race"),
-        "association": ("association", "Association"),
-    }
-
-    if content_type not in model_map:
+    model = get_content_model(content_type)
+    if model is None:
         return []
 
     try:
-        app_label, model_name = model_map[content_type]
-        model = apps.get_model(app_label, model_name)
         return model.objects.values_list("id", flat=True)
     except Exception:
         return []
