@@ -4,6 +4,9 @@ Development only (refuses when DEBUG is off). Safe to rerun: every row is looked
 fixed key before it is created. Users are always ensured. The world (places, characters,
 logs and so on) is skipped when the database already holds game logs that aren't seed
 logs, such as a copy of production, unless --world is passed.
+
+With FAKE_AI on, the world is also embedded (nucleus/fake_ai.py's vectors), so Kozmo's
+retrieval finds it without OpenAI. Real embeddings need the Celery worker and a key.
 """
 
 from datetime import datetime, timezone
@@ -19,7 +22,8 @@ from item.models import Artifact, Item
 from nucleus.models import Alias, GameLog
 from place.models import Place
 from race.models import Race
-from rag_chat.signals import disconnect_embedding_signals
+from rag_chat.signals import CONTENT_TYPES, disconnect_embedding_signals
+from rag_chat.tasks import process_content
 
 SEED_LOG_URL_PREFIX = "https://seed.airel.invalid/logs/"
 
@@ -106,6 +110,7 @@ class Command(BaseCommand):
         if not settings.DEBUG:
             raise CommandError("seed_dev only runs with DEBUG on (development).")
 
+        self.seeded = []  # every world row, for embed_world
         # The embedding signals would queue a process_content task per saved row.
         with disconnect_embedding_signals(), transaction.atomic():
             self.seed_users()
@@ -118,7 +123,16 @@ class Command(BaseCommand):
             else:
                 self.seed_world()
 
+        if self.seeded and settings.FAKE_AI:
+            self.embed_world()
+
         self.stdout.write(self.style.SUCCESS("Seed data ready."))
+
+    def embed_world(self):
+        """Chunk and embed the seed world's rows; unchanged rows are skipped."""
+        for obj in self.seeded:
+            process_content(CONTENT_TYPES[type(obj)], str(obj.pk))
+        self.stdout.write("Embedded the world with fake vectors (FAKE_AI).")
 
     def seed_users(self):
         User = get_user_model()
@@ -184,12 +198,14 @@ class Command(BaseCommand):
         )
         if created:
             obj.aliases.add(Alias.objects.create(name=name, is_primary=True))
+        self.seeded.append(obj)
         return obj
 
     def game_log(self, number, title, game_date, brief, previous):
         url = f"{SEED_LOG_URL_PREFIX}{number}"
         log = GameLog.objects.filter(url=url).first()
         if log:
+            self.seeded.append(log)
             return log
         # bulk_create skips GameLog.save(), which would fetch the log from Google Drive.
         (log,) = GameLog.objects.bulk_create(
@@ -208,4 +224,5 @@ class Command(BaseCommand):
                 )
             ]
         )
+        self.seeded.append(log)
         return log

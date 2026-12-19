@@ -1,0 +1,107 @@
+#!/bin/bash
+# Launch, check and tear down the web app for the verify-ui skill (.claude/skills/verify-ui).
+#
+#   bin/verify-ui up       # migrate, seed_dev, start api + web in the background, wait until usable
+#   bin/verify-ui doctor   # read-only: is the running app worth driving? exits 1 if not
+#   bin/verify-ui down     # stop what `up` started, release record locks held by dm/player
+#
+# Postgres and Redis must already run. In cloud sessions `up` starts them itself through
+# bin/cloud-session-start.sh, which is a near-instant no-op when they already run.
+# `up` refuses when 8000 or 5173 is already served by something it didn't start: ports are fixed,
+# so two instances can't run side by side, and driving someone else's servers risks their data.
+# State lives in /tmp/verify-ui/: the honcho PID and its log. Evidence (--out-dir) is never touched.
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
+
+STATE=/tmp/verify-ui
+PIDFILE=$STATE/honcho.pid
+LOG=$STATE/servers.log
+PY=api/.venv/bin/python
+API=http://localhost:8000
+WEB=http://localhost:5173
+
+ours() { [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; }
+api_up() { [ "$(curl -s --max-time 3 $API/healthcheck/)" = OK ]; }
+web_up() { [ "$(curl -so /dev/null --max-time 10 -w '%{http_code}' $WEB/)" = 200 ]; }
+graphql_up() {
+	curl -s --max-time 5 -H 'Content-Type: application/json' -d '{"query":"{__typename}"}' \
+		$API/graphql/ | grep -q '"__typename"'
+}
+
+up() {
+	mkdir -p "$STATE"
+	# A resumed cloud container comes back with no services. Exits at once outside cloud sessions.
+	bash bin/cloud-session-start.sh
+	if ours; then
+		echo "already running (honcho pid $(cat "$PIDFILE"))"
+		doctor
+		return
+	fi
+	if api_up || web_up; then
+		echo "refusing: something else already serves :8000 or :5173. Use it (run doctor) or stop it first." >&2
+		return 1
+	fi
+	$PY api/manage.py migrate --noinput -v0 || return 1
+	$PY api/manage.py seed_dev || return 1
+	nohup api/.venv/bin/honcho -f Procfile.dev start api web >"$LOG" 2>&1 &
+	echo $! >"$PIDFILE"
+	for _ in $(seq 60); do
+		api_up && graphql_up && web_up && break
+		ours || { echo "servers exited; see $LOG" >&2; tail -20 "$LOG" >&2; return 1; }
+		sleep 1
+	done
+	doctor
+}
+
+doctor() {
+	local bad=0
+	check() { if "$@" >/dev/null 2>&1; then echo "ok   $label"; else echo "FAIL $label"; bad=1; fi; }
+	label="api healthcheck on :8000" check api_up
+	label="GraphQL answers on :8000/graphql/" check graphql_up
+	label="web serves / on :5173" check web_up
+	label="dev sign-in works (DEBUG on, seed user dm exists)" check $PY api/manage.py dev_login dm --json
+	label="dev sign-in works for player" check $PY api/manage.py dev_login player --json
+	label="headless Chromium launches" check bash -c 'cd web && node scripts/browse.ts --check-browser'
+	# Kozmo's answers come from OpenAI, or from nucleus/fake_ai.py with AIREL_FAKE_AI=1.
+	if [ "$($PY api/manage.py shell -v0 -c 'from django.conf import settings; print(settings.FAKE_AI)' 2>/dev/null)" = True ]; then
+		echo "note AI answers are fake (AIREL_FAKE_AI=1): Kozmo answers quote what retrieval found"
+	else
+		echo "note AI answers call OpenAI: they need a real OPENAI_API_KEY and network access"
+	fi
+	if ours; then
+		echo "ok   servers started by bin/verify-ui up (honcho pid $(cat "$PIDFILE"))"
+	else
+		echo "note servers were not started by bin/verify-ui up: don't stop them, and don't mutate data you didn't seed"
+	fi
+	return $bad
+}
+
+down() {
+	if ours; then
+		local pid
+		pid=$(cat "$PIDFILE")
+		kill "$pid" && echo "stopped honcho pid $pid (api + web)"
+		for _ in $(seq 10); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+	else
+		echo "nothing to stop: no servers started by bin/verify-ui up"
+	fi
+	rm -f "$PIDFILE"
+	# A journey that stops between "Update record" and Commit leaves the record locked. Clear
+	# locks held by the seed users with update(), which skips model save() hooks (GameLog's
+	# fetches from Google Drive).
+	$PY api/manage.py shell -v0 -c '
+from django.apps import apps
+from nucleus.models import PessimisticConcurrencyLockModel as Lock
+n = sum(m.objects.filter(lock_user__username__in=["dm", "player"]).update(lock_user=None, lock_time=None)
+        for m in apps.get_models() if issubclass(m, Lock))
+print(f"released {n} record lock(s) held by dm/player")
+' 2>/dev/null || echo "could not release locks (is Postgres up?)"
+}
+
+case "${1:-}" in
+up | doctor | down) "$1" ;;
+*)
+	sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'
+	exit 2
+	;;
+esac

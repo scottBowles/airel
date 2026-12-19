@@ -35,7 +35,7 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
 		} catch {
 			errorMsg = text;
 		}
-		onError(errorMsg);
+		onError(errorMsg || `Request failed (${response.status})`);
 		return;
 	}
 
@@ -47,6 +47,8 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
 
 	const decoder = new TextDecoder();
 	let buffer = '';
+	// The server ends every stream with a done or error event; without one, the answer was cut off.
+	let finished = false;
 
 	try {
 		while (true) {
@@ -70,13 +72,15 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
 					if (data.type === 'token') {
 						onToken(data.token);
 					} else if (data.type === 'done') {
+						finished = true;
 						onDone({
 							messageId: data.message_id,
 							tokensUsed: data.tokens_used,
 							sources: data.sources
 						});
 					} else if (data.type === 'error') {
-						onError(data.error);
+						finished = true;
+						onError(data.error || 'Kozmo failed to respond');
 					}
 				} catch {
 					// Skip malformed JSON lines
@@ -85,5 +89,9 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
 		}
 	} finally {
 		reader.releaseLock();
+	}
+
+	if (!finished && !signal?.aborted) {
+		onError('The connection closed before Kozmo finished answering.');
 	}
 }

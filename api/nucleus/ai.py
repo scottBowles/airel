@@ -4,6 +4,9 @@ The one place the app talks to OpenAI.
 The client is built on first use, not at import time, so importing app code
 never needs an API key. Callers catch ``APIError`` (re-exported here) for
 failures of the API itself; anything else is a bug and should be raised.
+
+With ``settings.FAKE_AI`` on (development only), the client is
+``nucleus.fake_ai.FakeOpenAI``, which answers without a key or network.
 """
 
 from functools import cache
@@ -21,6 +24,10 @@ WHISPER_MODEL = "whisper-1"
 
 @cache
 def get_client() -> OpenAI:
+    if settings.FAKE_AI:
+        from nucleus.fake_ai import FakeOpenAI
+
+        return FakeOpenAI()
     return OpenAI(api_key=settings.OPENAI_API_KEY)
 
 

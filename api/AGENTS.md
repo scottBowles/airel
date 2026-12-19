@@ -17,11 +17,13 @@ Each app exposes `Query`/`Mutation` classes from its `types/` package (or `types
 
 ## Cloud sessions
 
-`bin/cloud-session-start.sh` (a SessionStart hook) starts Postgres and Redis, writes placeholder `.env` files and installs dependencies. The keys are placeholders, so OpenAI, R2 and Google calls fail: mock them in tests.
+`bin/cloud-session-start.sh` (a SessionStart hook) starts Postgres and Redis, writes placeholder `.env` files and installs dependencies. The keys are placeholders, so R2 and Google calls fail: mock them in tests. OpenAI calls get fake answers there (`AIREL_FAKE_AI=1`, below), but tests still mock `nucleus.ai` rather than lean on the fake.
 
 ## OpenAI
 
 All OpenAI calls go through `nucleus/ai.py` (`transcribe`, `chat_completion`, `chat_completion_text`, `embed`); don't construct `OpenAI(...)` elsewhere. The client is built on first use. Catch `ai.APIError` around calls, not `Exception`. In tests, patch `nucleus.ai` functions or inject a fake (e.g. `TranscriptionService(transcriber=...)`); `nucleus/test_ai.py` checks the module against an autospec of the SDK.
+
+`AIREL_FAKE_AI=1` in `api/.env` makes `get_client()` return `nucleus/fake_ai.py`'s `FakeOpenAI`, so the running app answers without a key or network: chat echoes the question or quotes the given context (streamed), embeddings are bag-of-words vectors, transcription is refused. Settings ignore it unless DEBUG is on, so production never fakes. A question containing `[fake-error]` raises `APIError`, to exercise failure paths.
 
 ## Dependencies
 
