@@ -20,7 +20,10 @@ declare global {
 			} | null;
 		}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			/** What's on the ship window's glass (/system), opened as a shallow route. */
+			station?: import('$lib/ship/stations').Station;
+		}
 		// interface Platform {}
 	}
 

@@ -81,7 +81,7 @@
 </div>
 
 <!-- ═══ Mobile: bottom tab bar ═══ -->
-<nav class="fixed bottom-0 left-0 right-0 z-50 flex h-14 items-stretch border-t border-border-dim bg-hull lg:hidden" aria-label="Main navigation">
+<nav class="tabbar fixed bottom-0 left-0 right-0 z-50 flex h-14 items-stretch border-t border-border-dim bg-hull lg:hidden" aria-label="Main navigation">
 	{#each navItems as item}
 		{@const active = isActive(item.href)}
 		<a

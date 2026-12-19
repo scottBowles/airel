@@ -225,6 +225,14 @@ body.clear-view::after {
 	display: none;
 }
 
+/* The ship's window (/system) has its own console along the bottom in place of the tab bar. */
+body.ship-window .tabbar {
+	display: none;
+}
+body.ship-window main {
+	padding-bottom: 0;
+}
+
 /* Selection */
 ::selection {
 	background-color: rgba(255, 176, 0, 0.3);
