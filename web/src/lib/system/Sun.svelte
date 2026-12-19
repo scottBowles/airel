@@ -23,7 +23,7 @@
 	// svelte-ignore state_referenced_locally
 	const surface = sunSurfaceMaterial(look);
 	// svelte-ignore state_referenced_locally
-	const corona = sunCoronaMaterial(look, CORONA);
+	const corona = sunCoronaMaterial(look, CORONA, radius);
 
 	// Light falling on planets: the sun's hue, but mostly white, so it doesn't tint every surface.
 	// svelte-ignore state_referenced_locally
@@ -44,7 +44,8 @@
 	<T.Mesh scale={radius} material={surface}>
 		<T.SphereGeometry args={[1, 96, 48]} />
 	</T.Mesh>
-	<T.Mesh scale={radius * CORONA} material={corona} renderOrder={1}>
+	<!-- Sized and turned to the camera in its shader; never culled, as its box is only a unit. -->
+	<T.Mesh material={corona} renderOrder={1} frustumCulled={false}>
 		<T.PlaneGeometry args={[2, 2]} />
 	</T.Mesh>
 	<T.PointLight color={light} {intensity} decay={0} distance={reach} />
