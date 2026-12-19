@@ -16,7 +16,7 @@ Decisions from the controls prototypes (rounds 1–13), for when the controls go
 - Time, Labels and Hide sit together on one solid dark plate, so they read over any planet. The Time button holds only time.
 - Hide clears everything off the glass. A tap on the glass brings it back; a drag (looking around) doesn't.
 - Consoles open and close the same way in every concept: the outline draws in, the frosted glass fades up and the rows arrive; closing fades them out. On the projector, the lit lens and its beam light up as well.
-- With the console under the window, Hide while System fills the glass: the chart grows into the console's room at the same speed and on the same curve as the console drops, so the window never shows between them.
+- With the console under the window, System filling the glass runs on under the console, so Hide only slides the console away over the chart and the window never shows. The chart keeps to the middle of the visible glass by sliding with the console (transforms only). Growing the chart in step with the console instead looked fine on a desktop but lagged on a phone and showed the window.
 - No corner marks on the window.
 - Kozmo's googly eyes wobble when it comes on, and again whenever it's tapped.
 - Dropped: concept N. Parked: a command palette.
