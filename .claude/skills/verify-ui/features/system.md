@@ -33,3 +33,4 @@ node scripts/browse.ts /system --as player --timeout 15000 --out-dir /tmp/verify
 - The camera flies with damping, so wait (`{"wait": 3000}`) before judging a screenshot after a drag, wheel or Go to.
 - "GPU stall due to ReadPixels" warnings come from screenshots under SwiftShader, not from the app.
 - Drag and wheel points are relative to the canvas; the default layout puts the sidebar to its left.
+- To see motion frame by frame (the flight, an orbit at 20×, a label jumping), use a `frames` step right after the action; see "Motion, phones and slow devices" in the skill. Keep `every` short: each 16 ms of page time renders a frame, about 0.1 s under SwiftShader.
