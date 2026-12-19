@@ -1,0 +1,541 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body><title>Try the controls</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Orbitron:wght@600;800&display=swap">
+<style>
+/* VOICE work: no View button: tap the lit station again to get back to the window; no close buttons
+   IDEA the window is the base; consoles are drawn on it; System is drawn the same way, then fills the glass
+   PICTURE four live phone frames in a swipeable row, with a switch between icons and station codes
+   COLOUR the app's own: space black, amber, cyan for Kozmo and status
+   TYPE IBM Plex Mono throughout, Orbitron for the ship and console names
+   LAYOUT short lead with what changed, frames in a row with notes under each */
+:root{color-scheme:dark;--bg:#05060c;--ink:#e8e4d8;--soft:#cfc9b8;--mute:#9b97a8;--amber:#e8b45a;--amber-hi:#ffd58a;--ship:#ffb000;--cyan:#4de8e0;--line:#2c2f42;--line2:rgba(255,176,0,.16);--panel:rgba(11,13,24,.86)}
+*{box-sizing:border-box;min-width:0}
+html,body{background:var(--bg)}
+body{margin:0;color:var(--ink);font:15px/1.55 'IBM Plex Mono',ui-monospace,Menlo,monospace;overflow-x:clip}
+button{font:inherit;color:inherit}
+.band{padding-block:28px 4px;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));max-width:1320px;margin:0 auto}
+h1{font:600 clamp(26px,4vw,38px)/1.1 'IBM Plex Mono',monospace;letter-spacing:-.02em;margin:0 0 10px}
+.lead{max-width:72ch;color:var(--soft);margin:0 0 10px}
+.lead b{color:var(--amber-hi);font-weight:500}
+.common{max-width:72ch;margin:0;padding:0;list-style:none;display:grid;gap:6px;font-size:13.5px;color:var(--soft)}
+.common li{padding-left:16px;position:relative}
+.common li::before{content:'';position:absolute;left:2px;top:.62em;width:6px;height:6px;border-radius:50%;background:var(--amber)}
+.common b{color:var(--ink);font-weight:500}
+.jump{display:flex;gap:4px;flex-wrap:wrap;margin-top:16px}
+.jump button{all:unset;cursor:pointer;min-height:34px;padding:0 10px;border:1px solid var(--line);border-radius:999px;font-size:12.5px;color:var(--soft);display:inline-flex;align-items:center;gap:6px}
+.jump button b{color:var(--amber);font-weight:500}
+.jump button:hover,.jump button.cur{border-color:var(--amber);color:var(--amber-hi)}
+.row{display:flex;gap:28px;overflow-x:auto;scroll-snap-type:x mandatory;padding:22px max(5vw,16px) 12px}
+.opt{flex:0 0 auto;width:300px;scroll-snap-align:center;display:flex;flex-direction:column;gap:9px}
+.opt h2{font:600 16px/1.25 'IBM Plex Mono',monospace;margin:2px 0 0;color:var(--amber-hi)}
+.opt p{margin:0;font-size:13.5px;color:var(--soft)}
+.opt .try{color:var(--ink)}
+.opt .try b{color:var(--amber);font-weight:500}
+.opt .con{color:var(--mute)}
+.reset{all:unset;cursor:pointer;font-size:12.5px;color:var(--mute);text-decoration:underline;text-underline-offset:3px;align-self:flex-start}
+.nav{display:flex;gap:8px;justify-content:center;padding-bottom:30px}
+.nav button{color:var(--ink);background:#10121e;border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 16px;cursor:pointer}
+
+
+.opts2{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:12px}
+.marks{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12.5px;color:var(--mute)}
+/* Googly pupils swing loose and settle when Kozmo comes on, and again when it is tapped while on (or tapped off) */
+@keyframes goggleA{0%{transform:rotate(0)}14%{transform:rotate(100deg)}34%{transform:rotate(-62deg)}54%{transform:rotate(34deg)}74%{transform:rotate(-14deg)}100%{transform:rotate(0)}}
+@keyframes goggleB{0%{transform:rotate(0)}14%{transform:rotate(-115deg)}34%{transform:rotate(55deg)}54%{transform:rotate(-26deg)}74%{transform:rotate(10deg)}100%{transform:rotate(0)}}
+.on .pu.pa,.wob .pu.pa{animation:goggleA .95s cubic-bezier(.3,.6,.4,1)}
+.on .pu.pb,.wob .pu.pb{animation:goggleB 1s cubic-bezier(.3,.6,.4,1) .04s}
+.marks .seg button{min-height:34px;padding:0 12px;font-size:12px;letter-spacing:.02em}
+
+/* ---- Shared phone ---- */
+.phone{position:relative;width:300px;height:600px;border-radius:30px;border:1px solid #333649;overflow:hidden;background:#03040a;box-shadow:0 0 0 6px #0c0d14;font-size:12px;user-select:none;-webkit-user-select:none}
+.bd{position:absolute;inset:0;background:#03040a url(view.jpg) center/cover no-repeat;transition:background-image .3s}
+/* The world behind the glass: a page switch */
+.w-terran .bd{background-image:url(view_terran.jpg)}
+.w-felucia .bd{background-image:url(view_felucia.jpg)}
+.w-genussa .bd{background-image:url(view_genussa.jpg)}
+.top{position:absolute;left:0;right:0;top:0;height:36px;padding:0 4px 0 15px;display:flex;align-items:center;gap:8px;background:rgba(12,12,15,.72);border-bottom:1px solid var(--line2);z-index:13}
+.ship{font:800 10.5px/1 Orbitron,sans-serif;color:var(--ship);letter-spacing:.06em;white-space:nowrap}
+.status{all:unset;cursor:pointer;margin-left:auto;min-height:32px;padding:0 9px;border-radius:8px;font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--cyan);display:flex;align-items:center;gap:5px;white-space:nowrap}
+.status i{width:6px;height:6px;border-radius:50%;background:var(--cyan)}
+.chrome,.glassonly{transition:opacity .25s}
+.hid .chrome{opacity:0;pointer-events:none}
+.hid .hud>*,.hid .emw>*{pointer-events:none}
+.has-panel .glassonly{opacity:0;pointer-events:none}
+.toast{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);z-index:30;background:var(--panel);border:1px solid var(--amber);color:var(--amber-hi);padding:8px 12px;border-radius:8px;font-size:11.5px;width:max-content;max-width:240px;text-align:center;pointer-events:none;opacity:0;transition:opacity .25s}
+.toast.on{opacity:1}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--panel)}
+.seg button{all:unset;cursor:pointer;min-height:36px;padding:0 11px;display:grid;place-items:center;font-size:11px;letter-spacing:.06em;color:var(--mute)}
+.seg button.on{background:#2a2419;color:var(--amber-hi)}
+.scrim{position:absolute;inset:0;z-index:11;background:rgba(3,4,10,.38);opacity:0;pointer-events:none;transition:opacity .25s}
+.scrim.open{opacity:1;pointer-events:auto}
+.tpop{position:absolute;bottom:calc(100% + 10px);left:0;z-index:12;padding:6px;border-radius:12px;border:1px solid rgba(255,176,0,.35);background:rgba(8,9,14,.95);opacity:0;transform:translateY(6px);pointer-events:none;transition:opacity .18s,transform .18s}
+.tpop.open{opacity:1;transform:none;pointer-events:auto}
+.tpop .gl{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);margin:0 0 5px 3px}
+/* Station marks: icons and words, icons only, or the sidebar's codes */
+.m-codes .mk-ic{display:none}
+body:not(.m-codes) .mk-code{display:none}
+.m-icons .mk-word{display:none}
+body:not(.m-icons) .mk-only{display:none}
+.m-icons .hst button svg.i{width:22px;height:22px}
+.m-icons .ck svg.i{width:21px;height:21px}
+.m-icons .lenses{--rc:17.5px}
+.m-icons .rail{bottom:20px}
+.m-icons .lens{--ls:34px}
+.m-icons .lens svg.i{width:18px;height:18px}
+.m-icons .pbt{padding:0 13px}
+.m-icons .pbt svg.i{width:17px;height:17px}
+.m-icons .tg svg.i{width:14px;height:14px}
+/* The window's corner marks: off unless the page switch turns them on */
+body:not(.corners) .cn,body:not(.corners) .fcap,body:not(.corners) .plate::before,body:not(.corners) .plate::after{display:none}
+.m-icons .beam{bottom:32px;height:calc(var(--pb) - 32px)}
+
+/* ---- The window's frame: its corners mark the base view; every console is drawn in from them ---- */
+.frame{position:absolute;z-index:14;pointer-events:none;top:5px;left:5px;right:5px;bottom:var(--gb,5px);transition:top .4s cubic-bezier(.3,.7,.2,1),left .4s cubic-bezier(.3,.7,.2,1),right .4s cubic-bezier(.3,.7,.2,1),bottom .4s cubic-bezier(.3,.7,.2,1)}
+.has-proj .frame{top:44px;left:8px;right:8px;bottom:var(--pb)}
+.is-sys .frame{bottom:var(--pbs,var(--pb))}
+.sys-full .frame{top:0;left:0;right:0;bottom:var(--gfb,0px)}
+.cn{position:absolute;width:30px;height:30px;border:0 solid var(--ship);opacity:.5;transition:opacity .35s,width .4s,height .4s,border-radius .4s}
+.cn.tl,.cn.tr{--cr:var(--rt,25px)}
+.cn.bl,.cn.br{--cr:var(--rb,25px)}
+.has-proj .cn{--cr:10px;width:16px;height:16px;opacity:1}
+.sys-full .cn{opacity:0}
+.cn.tl{top:0;left:0;border-top-width:2px;border-left-width:2px;border-top-left-radius:var(--cr)}
+.cn.tr{top:0;right:0;border-top-width:2px;border-right-width:2px;border-top-right-radius:var(--cr)}
+.cn.bl{bottom:0;left:0;border-bottom-width:2px;border-left-width:2px;border-bottom-left-radius:var(--cr)}
+.cn.br{bottom:0;right:0;border-bottom-width:2px;border-right-width:2px;border-bottom-right-radius:var(--cr)}
+.edge{position:absolute;inset:0;border:1.5px solid var(--ship);border-radius:var(--rt,25px) var(--rt,25px) var(--rb,25px) var(--rb,25px);opacity:0;transition:border-radius .4s;box-shadow:0 0 14px rgba(255,176,0,.5),inset 0 0 14px rgba(255,176,0,.3)}
+.has-proj .edge{border-radius:10px}
+.to-home .edge{animation:edgeout .6s ease-out}
+.to-full .edge{animation:edgeout .5s ease-out}
+@keyframes edgeout{0%{opacity:.95}100%{opacity:0}}
+.pulse .cn{animation:cnpulse .5s ease-out}
+@keyframes cnpulse{40%{opacity:1;filter:drop-shadow(0 0 5px var(--ship))}}
+.fcap{position:absolute;top:44px;left:12px;font-size:8.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--amber);opacity:.75;transition:opacity .25s;text-shadow:0 0 4px #000}
+.has-proj .fcap{opacity:0}
+
+/* ---- Consoles ---- */
+.panel{position:absolute;z-index:6;top:44px;left:8px;right:8px;bottom:var(--pb,60px);visibility:hidden;pointer-events:none;--mv:top .42s cubic-bezier(.3,.7,.2,1),left .42s cubic-bezier(.3,.7,.2,1),right .42s cubic-bezier(.3,.7,.2,1),bottom .42s cubic-bezier(.3,.7,.2,1);transition:visibility 0s .5s,var(--mv)}
+.panel.open{visibility:visible;pointer-events:auto;transition:var(--mv)}
+.is-sys .panel{bottom:var(--pbs,var(--pb))}
+.sys-full .panel{top:0;left:0;right:0;bottom:var(--gfb,0px)}
+.frost{position:absolute;inset:0;border-radius:10px;border:1px solid rgba(255,176,0,.24);background:rgba(8,9,14,.72);backdrop-filter:blur(16px) saturate(1.15);-webkit-backdrop-filter:blur(16px) saturate(1.15);opacity:0;transition:opacity .25s ease .1s,border-radius .42s,border-color .42s}
+.open .frost{opacity:1;transition:opacity .3s ease .42s,border-radius .42s,border-color .42s}
+.sys-full .frost{border-radius:0;border-color:transparent}
+.pin{position:relative;height:100%;display:flex;flex-direction:column;border-radius:10px;overflow:hidden;opacity:0;transition:opacity .14s,border-radius .42s}
+.open .pin{opacity:1;transition:opacity .01s .5s,border-radius .42s}
+.sys-full .pin{border-radius:0}
+.pin.old{position:absolute;inset:0;animation:wipeold .4s ease-in-out both;pointer-events:none}
+.wiping .pin:not(.old){animation:wipenew .4s ease-in-out both}
+@keyframes wipenew{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes wipeold{from{clip-path:inset(0 0 0 0)}to{clip-path:inset(100% 0 0 0)}}
+.scan{position:absolute;left:-2px;right:-2px;top:0;height:2px;background:var(--amber-hi);box-shadow:0 0 12px 2px rgba(255,176,0,.7);opacity:0;pointer-events:none;z-index:3}
+.wiping .scan{animation:scan .4s ease-in-out}
+@keyframes scan{0%{top:0;opacity:1}90%{opacity:1}100%{top:100%;opacity:0}}
+.enter .ph,.enter .pc>*{animation:rowin .32s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--d,.5s) + var(--i,0)*50ms)}
+@keyframes rowin{from{opacity:0;transform:translateY(7px)}}
+.trace{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.trace rect{fill:none;stroke:var(--ship);stroke-width:1.4;opacity:0}
+.ph{position:relative;display:flex;justify-content:space-between;align-items:flex-end;gap:8px;padding:12px 8px 9px 15px;border-bottom:1px solid var(--line2);transition:padding .42s}
+.pk{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);min-height:14px}
+.ph h3{margin:2px 0 0;font:600 16px/1.1 Orbitron,sans-serif;color:var(--ship);letter-spacing:.03em}
+.pc{position:relative;flex:1;overflow:auto;padding:2px 15px 12px;scrollbar-width:none;overscroll-behavior:contain}
+/* System: drawn like the consoles, then it fills the glass */
+.chartbg{position:absolute;inset:0;background:#05060c url(chart_l.jpg) center/contain no-repeat}
+.phone:not(.labels) .chartbg{background-image:url(chart.jpg)}
+.chartbg.terran{background-image:url(chart_terran.jpg)!important;background-size:cover}
+.sysh{border-bottom:0;background:linear-gradient(rgba(5,6,12,.85),rgba(5,6,12,0))}
+.sys-full .sysh{padding-top:46px;padding-left:16px}
+.sysh .pk{color:var(--amber)}
+.rname{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:8px;margin-top:2px;font-size:17px;font-weight:500;color:var(--ink);min-height:28px}
+.chev{width:7px;height:7px;border-right:1.5px solid var(--amber);border-bottom:1.5px solid var(--amber);transform:rotate(45deg) translateY(-3px)}
+.chev.r{transform:rotate(-45deg)}
+.kback{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;min-height:26px;margin:-6px 0 -4px -4px;padding:0 6px 0 4px;font-size:12px;letter-spacing:.02em;text-transform:none;color:var(--amber-hi)}
+.kback b{font-size:18px;font-weight:400;line-height:0}
+.log{padding:9px 0;border-bottom:1px solid rgba(255,176,0,.09)}
+.log .m{font-size:9px;color:var(--mute);display:flex;gap:8px;letter-spacing:.04em}
+.log .m span{color:var(--amber)}
+.log h4{margin:3px 0 2px;font-size:12.5px;font-weight:500;color:var(--ink)}
+.log p{margin:0;font-size:10.5px;line-height:1.45;color:#b8b2a2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.more{font-size:10px;color:var(--mute);margin:10px 0 0}
+.dbrow{all:unset;cursor:pointer;display:flex;width:100%;justify-content:space-between;align-items:center;min-height:42px;border-bottom:1px solid rgba(255,176,0,.09);font-size:12.5px}
+.pc.kozmo{display:flex;flex-direction:column;justify-content:flex-end;gap:8px}
+.msg{max-width:85%;padding:8px 10px;border-radius:10px;font-size:11.5px;line-height:1.4;overflow-wrap:anywhere}
+.msg.me{align-self:flex-end;background:#2a2419;color:var(--amber-hi);border-bottom-right-radius:3px}
+.msg.ai{align-self:flex-start;background:rgba(77,232,224,.08);border:1px solid rgba(77,232,224,.25);color:#bfeeea;border-bottom-left-radius:3px;display:flex;gap:8px;align-items:center}
+.dots{display:inline-flex;gap:3px}
+.dots i{width:4px;height:4px;border-radius:50%;background:var(--cyan);animation:blink 1.2s infinite}
+.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+@keyframes blink{50%{opacity:.2}}
+.ask{min-height:38px;display:flex;align-items:center;padding:0 10px;border:1px solid var(--line);border-radius:8px;color:var(--mute);font-size:11px;background:rgba(0,0,0,.25)}
+.sfield{display:flex;align-items:center;gap:8px;margin:10px 0 4px;padding:0 10px;min-height:42px;border:1px solid rgba(232,180,90,.45);border-radius:9px;background:rgba(0,0,0,.3);color:var(--amber)}
+.sfield input{all:unset;flex:1;font-size:16px;color:var(--ink);min-width:0;user-select:text;-webkit-user-select:text}
+.sfield input::placeholder{color:var(--mute);font-size:12.5px}
+.sres h5{margin:12px 0 0;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);font-weight:400}
+.hit{display:flex;align-items:center;gap:8px;border-bottom:1px solid rgba(255,176,0,.09)}
+.hb{all:unset;cursor:pointer;flex:1;display:flex;flex-direction:column;min-width:0;min-height:44px;justify-content:center;padding:4px 0}
+.hn{font-size:12.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hn mark{background:none;color:var(--amber-hi);text-decoration:underline;text-underline-offset:3px}
+.hd{font-size:9.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.onchart{all:unset;cursor:pointer;flex:none;min-height:30px;padding:0 9px;border:1px solid var(--line);border-radius:999px;font-size:10px;letter-spacing:.06em;color:var(--amber-hi);display:flex;align-items:center;gap:5px}
+.onchart svg.i{width:13px;height:13px}
+.askrow{all:unset;cursor:pointer;display:flex;align-items:center;gap:8px;min-height:44px;color:#bfeeea;font-size:12px;overflow-wrap:anywhere}
+.askrow svg.i{color:var(--cyan)}
+.none{margin:12px 0 4px;font-size:11.5px;color:var(--mute)}
+
+
+/* The glass controls: one solid plate, so they read over anything */
+.plate{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);display:flex;align-items:stretch;height:40px;border-radius:10px;background:rgba(7,8,13,.86);border:1px solid rgba(255,176,0,.38);box-shadow:0 3px 14px rgba(0,0,0,.55);white-space:nowrap}
+.plate::before,.plate::after{content:'';position:absolute;width:7px;height:7px;border:0 solid var(--ship);pointer-events:none}
+.plate::before{top:-3px;left:-3px;border-top-width:2px;border-left-width:2px;border-top-left-radius:4px}
+.plate::after{bottom:-3px;right:-3px;border-bottom-width:2px;border-right-width:2px;border-bottom-right-radius:4px}
+.pw{position:relative;display:flex}
+.pbt{all:unset;cursor:pointer;display:flex;align-items:center;gap:6px;padding:0 11px;font-size:12px;color:var(--ink)}
+.pbt svg.i{width:14px;height:14px;color:var(--amber)}
+.pbt b{font-weight:500;color:var(--amber-hi)}
+.pbt.open{color:var(--amber-hi)}
+.lamp{width:6px;height:6px;border-radius:50%;background:#3a3427;flex:none;transition:background .15s,box-shadow .15s}
+.pbt.on .lamp{background:var(--ship);box-shadow:0 0 6px var(--ship)}
+.psep{width:1px;margin:9px 0;background:rgba(255,176,0,.25)}
+
+/* K. Heads-up display */
+.hud{position:absolute;left:0;right:0;bottom:0;height:126px;z-index:10;pointer-events:none;background:linear-gradient(to top,rgba(3,4,10,.9) 35%,rgba(3,4,10,0))}
+.hud>*{pointer-events:auto}
+.hst{position:absolute;left:8px;right:8px;bottom:8px;height:50px;display:flex;align-items:stretch;border-top:1px solid rgba(255,176,0,.4)}
+.hst button{all:unset;cursor:pointer;position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:rgba(232,228,216,.66);text-shadow:0 0 4px #000}
+.hst button span{font-size:10px;letter-spacing:0}
+.hst button svg.i{width:16px;height:16px}
+.hst button small{font-size:8px;letter-spacing:.12em;color:rgba(232,180,90,.6)}
+.hst button.on{color:var(--amber-hi)}
+.hst button.on small{color:var(--amber)}
+.hst button.on::before{content:'';position:absolute;top:-2px;left:22%;right:22%;height:3px;background:var(--ship);box-shadow:0 0 8px var(--ship)}
+.hst .hv{flex:0 0 50px}
+.hdiv{width:1px;margin:12px 3px 12px 0;background:rgba(255,176,0,.35)}
+/* No View button: the window is what's left when no station is lit */
+.no-view .hst .hv,.no-view .hdiv,.no-view .ck.view,.no-view .lenses .lv{display:none}
+
+/* L. The console under the window; its switches fold away when a console doesn't need them */
+.console{position:absolute;left:0;right:0;bottom:0;height:98px;z-index:10;padding:7px 8px 10px;display:flex;flex-direction:column;gap:7px;background:linear-gradient(#1a1a21,#0b0b10 70%);border-top:1px solid #45454f;box-shadow:0 -1px 0 #000,inset 0 1px 0 rgba(255,255,255,.06),0 -10px 24px rgba(0,0,0,.5);transition:transform .35s cubic-bezier(.3,.7,.2,1),opacity .25s,height .4s cubic-bezier(.3,.7,.2,1)}
+.has-panel .console{height:68px}
+.hid .console{opacity:1;transform:translateY(105%)}
+.sys-full .panel{bottom:0}
+.sys-full .pin{background:#05060c}
+.sys-full .chartbg{transform:translateY(calc(var(--gfb,0px) / -2));transition:transform .35s cubic-bezier(.3,.7,.2,1)}
+.hid.sys-full .chartbg{transform:none}
+.console::before{content:'';position:absolute;left:0;right:0;top:-3px;height:2px;background:linear-gradient(90deg,transparent,rgba(255,176,0,.35),transparent)}
+.csw{flex:none;display:flex;align-items:center;gap:4px;height:30px;overflow:hidden;transition:height .4s cubic-bezier(.3,.7,.2,1),opacity .25s}
+.has-panel .csw{height:0;opacity:0;pointer-events:none}
+.cl{flex:none;display:grid;place-items:center;color:var(--amber);margin:0 3px 0 2px}
+.cl svg.i{width:14px;height:14px}
+.ck,.sk2,.tg{all:unset;cursor:pointer;position:relative;display:flex;align-items:center;justify-content:center;background:linear-gradient(#25252d,#16161c);border:1px solid #30303a;border-radius:6px;box-shadow:0 2px 0 #030304,inset 0 1px 0 rgba(255,255,255,.06);color:#a59d86;transition:color .15s,box-shadow .15s,transform .08s}
+.ck:active,.sk2:active,.tg:active{transform:translateY(1px);box-shadow:0 1px 0 #030304,inset 0 1px 0 rgba(255,255,255,.06)}
+.led{width:5px;height:5px;border-radius:50%;background:#2a2620;flex:none;transition:background .15s,box-shadow .15s}
+.on>.led{background:var(--ship);box-shadow:0 0 6px var(--ship)}
+.sk2{height:28px;width:31px;flex:none;padding:0;font-size:9.5px}
+.sk2.on{color:var(--amber-hi);box-shadow:0 2px 0 #030304,inset 0 0 10px rgba(255,176,0,.22)}
+.tg{flex:none;height:28px;padding:0 6px;gap:4px;font-size:9.5px;letter-spacing:.04em;text-transform:uppercase}
+.tg.on{color:var(--amber-hi)}
+.csw .tg.first{margin-left:auto}
+.ckeys{flex:none;height:44px;display:flex;gap:5px}
+.ck{flex:1;flex-direction:column;gap:2px;padding-top:3px}
+.ck span{font-size:9.5px;letter-spacing:.02em}
+.ck svg.i{width:15px;height:15px}
+.ck small{font-size:7.5px;letter-spacing:.12em;color:#6f6858}
+.ck .led{position:absolute;top:5px;right:5px}
+.ck.on{color:var(--amber-hi);background:linear-gradient(#2c2618,#18150e);box-shadow:0 2px 0 #030304,inset 0 0 14px rgba(255,176,0,.25),0 0 10px rgba(255,176,0,.12)}
+.ck.on small{color:var(--amber)}
+.ck.view{flex:0 0 54px;border-color:#5a4a2a}
+
+/* M. The projector */
+.emw{position:absolute;left:0;right:0;bottom:0;height:124px;z-index:10;pointer-events:none;background:linear-gradient(to top,rgba(3,4,10,.88) 30%,rgba(3,4,10,0))}
+.emw>*{pointer-events:auto}
+.emw .plate{bottom:70px}
+.rail{position:absolute;left:10px;right:10px;bottom:14px;height:3px;border-radius:2px;background:linear-gradient(90deg,rgba(255,176,0,.15),rgba(255,176,0,.45),rgba(255,176,0,.15));box-shadow:0 0 8px rgba(255,176,0,.3)}
+.rail.flash{animation:railflash .5s ease-out}
+@keyframes railflash{30%{background:var(--amber-hi);box-shadow:0 0 18px var(--ship)}}
+.lenses{position:absolute;left:10px;right:10px;bottom:4px;height:60px;display:flex}
+.lenses button{all:unset;cursor:pointer;position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px;padding-top:2px;color:rgba(232,228,216,.66);font-size:10px;text-shadow:0 0 4px #000}
+.lenses button small{font-size:7.5px;letter-spacing:.12em;color:rgba(232,180,90,.6)}
+.lens{--ls:24px;position:absolute;left:50%;bottom:calc(var(--rc,11.5px) - var(--ls)/2);width:var(--ls);height:var(--ls);margin-left:calc(var(--ls)/-2);border-radius:50%;display:grid;place-items:center;background:#15120d;border:1.5px solid rgba(255,176,0,.5);color:var(--amber);transition:background .2s,box-shadow .2s,color .2s}
+.lens svg.i{width:13px;height:13px}
+.m-codes .lens{--ls:10px}
+.lenses .lv .lens{border-radius:5px}
+.m-codes .lenses .lv .lens{border-radius:2px}
+.lenses button.on{color:var(--amber-hi)}
+.lenses button.on .lens{background:var(--amber-hi);color:#1a1408;box-shadow:0 0 10px 2px var(--ship)}
+.lenses .lv{flex:0 0 50px}
+.lens{background:#0b0a08;border-color:rgba(255,176,0,.3);color:rgba(232,180,90,.75)}
+.lenses button{color:rgba(232,228,216,.58)}
+.lenses button.on{color:rgba(255,213,138,.9)}
+.lenses button.on .lens{background:#251d10;border-color:rgba(255,176,0,.8);color:var(--amber-hi);box-shadow:0 0 0 3px rgba(255,176,0,.07),0 0 8px rgba(255,176,0,.22)}
+.rail{background:linear-gradient(90deg,rgba(255,176,0,.07),rgba(255,176,0,.24),rgba(255,176,0,.07));box-shadow:0 0 4px rgba(255,176,0,.12)}
+.rail.flash{animation-name:railflash2}
+@keyframes railflash2{30%{background:rgba(255,213,138,.55);box-shadow:0 0 8px rgba(255,176,0,.35)}}
+.beam{position:absolute;left:8px;right:8px;bottom:26px;height:calc(var(--pb) - 26px);z-index:5;pointer-events:none;background:linear-gradient(to top,rgba(255,176,0,.4),rgba(255,176,0,.04));clip-path:polygon(calc(var(--bx) - 3px) 100%,calc(var(--bx) + 3px) 100%,100% 0,0 0);opacity:0;transition:opacity .3s}
+.has-proj .beam{opacity:.35}
+.has-proj .beam{opacity:.2}
+.beam.flash{animation-name:beamflash2}
+@keyframes beamflash2{0%{opacity:0}25%{opacity:.55}100%{opacity:.2}}
+.sys-full .beam{opacity:0}
+.beam.flash{animation:beamflash .55s ease-out}
+@keyframes beamflash{0%{opacity:0}25%{opacity:1}100%{opacity:.35}}
+[data-fx=emit] .panel{transform-origin:var(--bx) calc(100% + var(--pb) - 12px);transform:scale(.4,0);opacity:0;transition:transform .3s cubic-bezier(.5,0,.75,0),opacity .2s .1s,visibility 0s .4s,var(--mv)}
+[data-fx=emit] .panel.open{transform:none;opacity:1;transition:transform .42s cubic-bezier(.2,.8,.2,1),opacity .12s,var(--mv)}
+[data-fx=emit] .frost{opacity:1;transition:border-radius .42s,border-color .42s;background:rgba(8,9,14,.72) repeating-linear-gradient(0deg,rgba(255,176,0,.035) 0 1px,transparent 1px 3px)}
+[data-fx=emit] .open .pin{transition:opacity .01s .2s,border-radius .42s}
+[data-fx=emit] .panel{--d:.22s}
+[data-fx=emit] .panel.open .frost{animation:flicker .4s linear}
+@keyframes flicker{0%{opacity:.2}20%{opacity:.9}35%{opacity:.5}55%{opacity:1}}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important;transition-delay:0s!important;animation-delay:0s!important}}
+@media(max-width:600px){.jump{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.jump button{flex:none}.row{gap:20px}}
+.opt.hi .phone{animation:hi 1.8s ease-out}
+@keyframes hi{0%,40%{box-shadow:0 0 0 6px #0c0d14,0 0 0 9px #5ee6e0,0 0 28px rgba(94,230,224,.45)}100%{box-shadow:0 0 0 6px #0c0d14}}
+.back{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;margin:0 0 16px;border:1px solid rgba(232,180,90,.6);border-radius:999px;color:var(--amber-hi);text-decoration:none;font-size:13.5px}
+.back:hover{background:rgba(255,176,0,.1)}
+.lead{font-size:15px}
+</style>
+
+<div class="band">
+  <h1>Try the controls</h1>
+  <p class="lead"><a href="try-search.html" style="color:var(--amber-hi)">The Search spots →</a> · Working mock-ups of the three styles. Tap anything: open the Chronicle, Database or Kozmo, the System chart, change the speed, hide everything and tap the glass to bring it back. The planets are the real ones from the site.</p>
+  <div class="opts2">
+   <div class="marks"><span>Back to the window</span><div class="seg" role="group" aria-label="How you get back to the window"><button type="button" data-back="button" class="on">View button</button><button type="button" data-back="again">Tap the lit key again</button></div></div>
+   <div class="marks"><span>Behind the glass</span><div class="seg" role="group" aria-label="The world behind the glass"><button type="button" data-win="magmus" class="on">Magmus</button><button type="button" data-win="terran">Terran</button><button type="button" data-win="felucia">Felucia</button><button type="button" data-win="genussa">Genussa</button></div></div>
+  </div>
+  <div class="jump" id="jump"></div>
+</div>
+
+<div class="row" id="row"></div>
+<div class="nav"><button type="button" id="prev">‹ Previous</button><button type="button" id="next">Next ›</button></div>
+
+<script>
+{
+const F='fill="currentColor" stroke="none"';
+const ICONS={find:`<path d="M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M20 20l-4.8-4.8"/>`,
+ pause:`<path d="M9 6v12M15 6v12"/>`,play:`<path d="M8 5.5v13l10.5-6.5z"/>`};
+const ICONSETS={"kozmo": [{"id": "cabinet", "name": "Speaker with eyes", "why": "The rig itself: a speaker cabinet with a pair of googly eyes stuck on over its top edge, mismatched, as if the crew did it with glue. Kozmo hears and talks through the cone and sees through the eyes.", "svg": "<path d=\"M7.5 2.5H7.57M9.83 2.5H16.5M16.5 2.5a2.5 2.5 0 0 1 2.5 2.5v14a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 19V5a2.5 2.5 0 0 1 2.5-2.5\"/><circle cx=\"12\" cy=\"15.3\" r=\"3.7\"/><circle cx=\"12\" cy=\"15.3\" r=\"1.2\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"8.7\" cy=\"5.6\" r=\"3.3\"/><circle class=\"pu pa\" style=\"transform-origin:8.7px 5.6px\" cx=\"7.95\" cy=\"6.9\" r=\"1.35\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"15.6\" cy=\"6.1\" r=\"2.8\"/><circle class=\"pu pb\" style=\"transform-origin:15.6px 6.1px\" cx=\"16.42\" cy=\"6.67\" r=\"1.35\" fill=\"currentColor\" stroke=\"none\"/>", "tag": "CHOSEN", "lead": 1}], "view": [{"id": "viewport", "name": "Viewport", "why": "Cut corners and a tilted horizon. Not a photo, but it can look like a Windows logo.", "svg": "<path d=\"M6.5 4h11L21 7.5v9L17.5 20h-11L3 16.5v-9z\"/><path d=\"M3 16.6C8 12.2 14 10.4 21 10.8\"/><circle cx=\"7.5\" cy=\"8.5\" r=\"0.9\" fill=\"currentColor\" stroke=\"none\"/>", "tag": "LEAD", "lead": 1}], "system": [{"id": "orrery", "name": "Orrery", "why": "The sun and its worlds from above, each on its ring: the whole system at once.", "svg": "<circle cx=\"12\" cy=\"12\" r=\"2.6\" fill=\"currentColor\" stroke=\"none\"/><path d=\"M17.82 9.86A6.2 6.2 0 1 1 14.14 6.18\"/><circle cx=\"16.38\" cy=\"7.62\" r=\"1.5\" fill=\"currentColor\" stroke=\"none\"/><path d=\"M11.13 21.96A10 10 0 1 1 19.43 5.31\"/><circle cx=\"20.66\" cy=\"7\" r=\"1.8\" fill=\"currentColor\" stroke=\"none\"/>", "tag": "LEAD", "lead": 1}], "chronicle": [{"id": "timeline", "name": "Log entries", "why": "Entries down a line in time, the newest lit. The captain’s log as a list.", "svg": "<path d=\"M7 7v3.2M7 13.8v3.2\"/><circle cx=\"7\" cy=\"5\" r=\"1.8\"/><circle cx=\"7\" cy=\"12\" r=\"1.8\"/><circle cx=\"7\" cy=\"19\" r=\"2\" fill=\"currentColor\" stroke=\"none\"/><path d=\"M11.5 5h8.5M11.5 12h6.5M11.5 19h7.5\"/>", "tag": "SET", "lead": 1}], "database": [{"id": "banks", "name": "Databanks", "why": "Stacked memory units with their status lights. Kozmo already “scans the databanks”.", "svg": "<rect x=\"4\" y=\"3.5\" width=\"16\" height=\"5\" rx=\"1.3\"/><rect x=\"4\" y=\"9.5\" width=\"16\" height=\"5\" rx=\"1.3\"/><rect x=\"4\" y=\"15.5\" width=\"16\" height=\"5\" rx=\"1.3\"/><circle cx=\"7.3\" cy=\"6\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"7.3\" cy=\"12\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"7.3\" cy=\"18\" r=\"0.95\" fill=\"currentColor\" stroke=\"none\"/><path d=\"M11 6h5.5M11 12h5.5M11 18h5.5\"/>", "tag": "SET", "lead": 1}], "time": [{"id": "clock", "name": "Clock", "why": "A plain clock face.", "svg": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3.2 2\"/>", "tag": "SET", "lead": 1}], "labels": [{"id": "plate", "name": "Nameplate", "why": "A name plate, like the ones on the ship’s doors. The plainest “labels”.", "svg": "<path d=\"M4.5 7h11.8l4.7 5-4.7 5H4.5A1.5 1.5 0 0 1 3 15.5v-7A1.5 1.5 0 0 1 4.5 7z\"/><path d=\"M6.5 12h6.5\"/>", "tag": "SET", "lead": 1}], "hide": [{"id": "hudoff", "name": "HUD off", "why": "The display’s frame, struck through: clear the glass and just look. It can also read as “full screen”, which is nearly what it does.", "svg": "<path d=\"M3 8V4.5A1.5 1.5 0 0 1 4.5 3H8M16 3h3.5A1.5 1.5 0 0 1 21 4.5V8M21 16v3.5a1.5 1.5 0 0 1-1.5 1.5H16M8 21H4.5A1.5 1.5 0 0 1 3 19.5V16M6.5 6.5l11 11\"/>", "tag": "SET", "lead": 1}]};
+
+const wobble=el=>el.querySelectorAll('.pu').forEach(u=>{u.style.animation='none';u.getBoundingClientRect();u.style.animation='';});
+const ALIAS={orbit:'system',chat:'kozmo',clock:'time',off:'hide'};
+const defaultSel=w=>Object.fromEntries(Object.entries(ICONSETS).map(([r,os])=>[r,(os.find(o=>o[w])||os[0]).id]));
+const SEL=defaultSel('lead');
+const svgOf=r=>(ICONSETS[r].find(o=>o.id===SEL[r])||ICONSETS[r][0]).svg;
+const ic=(k,c='')=>{const r=ALIAS[k]||k;const set=ICONSETS[r];return `<svg class="i${c?' '+c:''}" viewBox="0 0 24 24" aria-hidden="true"${set?` data-k="${r}"`:''}>${set?svgOf(r):ICONS[k]}</svg>`;};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const RATES=[0,1,10,100];
+const rt=r=>r?r+'×':'Paused';
+const rs=r=>r?r+'×':'‖';
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ms=n=>reduced?0:n;
+// The window is the base; the rest are projected on it. Codes are the ones the site's sidebar uses.
+const PROJ={view:{icon:'view',label:'View',code:'SYS-00'},system:{icon:'system',label:'System',code:'NAV-04'},chronicle:{icon:'chronicle',label:'Chronicle',code:'LOG-01'},database:{icon:'database',label:'Database',code:'DAT-02'},kozmo:{icon:'kozmo',label:'Kozmo',code:'AI-03'}};
+const ORDER=['view','system','chronicle','database','kozmo'];
+const PLACES=ORDER.slice(1);
+const CONSOLES=['chronicle','database','kozmo'];
+// A station's mark: its icon, or its code; the page switch picks one.
+const mkIc=k=>ic(PROJ[k].icon,'mk-ic');
+const mkCode=k=>`<small class="mk-code">${PROJ[k].code}</small>`;
+const mkWord=k=>`<span class="mk-word">${PROJ[k].label}</span>`;
+// The latest sessions from the real Chronicle.
+const LOGS=[
+ {d:'9 Jul 2025',p:'Magmus · Ember Pit',t:"Saving Gliton's Kitties",b:"The party flees displacer beasts but discovers the cats are Gliton's possessed children when the Lord of Chaos intervenes. Using soul weapons, they split the beasts into their red-eyed true selves."},
+ {d:'23 Jun 2025',p:'Magmus · Ember Pit',t:'Ashes of Defiance',b:"After a chaotic battle influenced by Gliton's manipulation, the party reunites with Hrothulf's imprisoned family in the Ash Hole. Gliton reveals this was all a test of loyalty to the gods."},
+ {d:'15 May 2025',p:'Ember Pit',t:'A Branch Divided Against Itself',b:"In Gliton's ashy lair, The Branch faces a trial as they're forced to battle each other. Violet-eyed possession turns allies into enemies."},
+ {d:'27 Mar 2025',p:'Magmus · Terran',t:'Bargain in the Ash Pit',b:'The Branch awakens in a mysterious ash pit, tethered together by blue light and haunted by unseen forces. Ego hears phantom sounds of battle.'},
+ {d:'27 Feb 2025',p:'Magmus · Ember Pit',t:'Pillars of Betrayal',b:'The team infiltrates a mysterious fortress with energy pillars and battling bots, while Hrothulf confronts his brother Slenn, who commands Vardum knights.'},
+ {d:'20 Feb 2025',p:'Magmus · Vale of Cleaveland',t:'Biscuitcuffs and Gravy',b:'Hrothulf confronts his estranged brother, Slenn, who has seized power with the help of the mysterious Vardum.'},
+ {d:'6 Feb 2025',p:'Magmus · Vale of Cleaveland',t:'Banjos and Bomb Frequencies',b:"A group of heroes launches an assault on Slenn's tower, defended by various robotic and organic forces."},
+ {d:'16 Jan 2025',p:'Magmus · The Iron Castle',t:'Return of the Magma King',b:'Hrothulf rallies The 58 to retake his throne while Dorinda and Izar conduct recon and plant explosives at a mysterious dome.'}];
+const DB=['Places','Characters','Items','Artifacts','Associations','Races'];
+// A sample of the real records, as the site's search returns them.
+const R=(n,t,d)=>({n,t,d});
+const RECORDS=[R('Magmus','Place',"Burnin' Planet of Fire"),R('Felucia','Place','Forest Planet of Fey'),R('Terran','Place','Planet-Sized Metropolis'),R('Hyang Wan','Place','High-Tech Water Planet'),R('Gonhirrim','Place','Blue-Collar Planetary System'),R('Genussa','Place','Vegas of Planets'),R('Mystra','Place','Planet of Scions and Mystics'),R('Janus','Place','Half Light, Half Dark, a Little Mezzolux'),R('Didymus','Place','The Twin Planets'),R('Chromium','Place','Planet of Dragons'),R('Hielo','Place','The Ice Planet'),
+ R('Ember Pit','Place'),R('Ember Cat','Race'),R('Fields of Magma','Place'),R("Freelanders' Camp on Magmus",'Place'),R('Magfolk','Race'),R('Whidmore Terraforming Complex, Magmus','Place','Had a floating island, until we blew it up.'),R('Key of Teresias','Artifact',"Bruno's Key, the Dragon Eye"),R('Braille Cards of Glass Lizard Teresias','Artifact'),
+ R('Gliton','Character'),R('Gliten','Character'),R('Bracelet of Gliten','Artifact'),R("Gliten's Floating Cube Chapel",'Place'),R('Hrothulf','Character'),R('Hrothgar','Character'),R('Slenn','Character'),R('Heordred family','Association'),
+ R('Hyang-wanese','Race','Predominantly found on Hyang-wan, but also many in the melting pot that is Terran.'),R('Genussan Bank with Espresso','Place'),R('Dock A9 (Genussa)','Place'),R('Mystra Accords','Artifact'),R('Janus Underground','Place'),R('Butte on Janus','Place','The plateau the griffins took us to on Janus'),R('Didymus Prime','Place','One of the twin parts of Didymus'),R("Hielo's Monster",'Character')];
+const BODIES=['Magmus','Felucia','Terran','Hyang Wan','Gonhirrim','Genussa','Mystra','Janus','Didymus','Chromium','Hielo'];
+const RECENT=['Magmus','Ember Pit','Gliton','Hrothulf'];
+function hitHTML(r,lq){const i=lq?r.n.toLowerCase().indexOf(lq):-1;
+ const nm=i<0?esc(r.n):esc(r.n.slice(0,i))+'<mark>'+esc(r.n.slice(i,i+lq.length))+'</mark>'+esc(r.n.slice(i+lq.length));
+ return `<div class="hit"><button class="hb" type="button" data-act="open" data-n="${esc(r.n)}"><span class="hn">${nm}</span><span class="hd">${r.t}${r.d?' · '+esc(r.d):''}</span></button>${BODIES.includes(r.n)?`<button class="onchart" type="button" data-act="onchart" data-n="${esc(r.n)}">${ic('orbit')}Chart</button>`:''}</div>`;}
+function sresHTML(q){q=q.trim();
+ if(!q)return '<h5>Recent</h5>'+RECENT.map(n=>hitHTML(RECORDS.find(r=>r.n===n),'')).join('')+'<h5>Browse</h5>'+DB.map(n=>`<button class="dbrow" type="button" data-act="browse" data-n="${n}"><span>${n}</span><span class="chev r"></span></button>`).join('');
+ const lq=q.toLowerCase();const hits=RECORDS.filter(r=>r.n.toLowerCase().includes(lq)).slice(0,6);
+ return (hits.length?hits.map(r=>hitHTML(r,lq)).join(''):'<p class="none">No records by that name.</p>')+`<button class="askrow" type="button" data-act="ask">${ic('chat')}Ask Kozmo about “${esc(q)}”</button>`;}
+
+const PANELS={
+ chronicle:{k:"Ship's log",c:'LOG-01',t:'Chronicle',body:()=>LOGS.map((l,i)=>`<article class="log" style="--i:${Math.min(i,5)}"><div class="m"><time>${l.d}</time><span>${l.p}</span></div><h4>${l.t}</h4><p>${l.b}</p></article>`).join('')+'<p class="more" style="--i:6">144 older sessions</p>'},
+ database:{k:'Records',c:'DAT-02',t:'Database',body:()=>`<div class="sfield" style="--i:0">${ic('find')}<input class="sq" type="search" placeholder="Find a record or ask Kozmo" autocomplete="off" enterkeyhint="search" aria-label="Search records"></div><div class="sres" style="--i:1">${sresHTML('')}</div>`},
+ kozmo:{k:"Ship's computer",c:'AI-03',t:'Kozmo',body:c=>`<div class="msg me" style="--i:0">${esc(c.ask||'What happened in the Ember Pit?')}</div><div class="msg ai" style="--i:1"><span class="dots"><i></i><i></i><i></i></span>Searching ship's archives…</div><div class="ask" style="--i:2">Ask about anything in the logs</div>`}};
+function panelHTML(k,api){
+ if(k==='system'){const f=api.st.focus;
+  return `<div class="chartbg${f==='Terran'?' terran':''}"></div><div class="ph sysh" style="--i:-1"><div><div class="pk">${f?'<button class="kback" type="button" data-act="unfocus"><b>‹</b> System</button>':'The Airel system<span class="mk-code"> · NAV-04</span>'}</div><button class="rname" type="button" data-act="route">${esc(f||'Overview')}<span class="chev"></span></button></div></div><div class="pc system"></div>`;}
+ const p=PANELS[k];const out=`<div class="ph" style="--i:-1"><div><div class="pk">${p.k}<span class="mk-code"> · ${p.c}</span></div><h3>${p.t}</h3></div></div><div class="pc ${k}">${p.body(api.ctx)}</div>`;api.ctx.ask=null;return out;}
+const rateSeg=()=>`<div class="seg">${RATES.map(r=>`<button type="button" data-rate="${r}" aria-label="${rt(r)}">${rs(r)}</button>`).join('')}</div>`;
+const pt=(deg,r)=>{const a=deg*Math.PI/180;return `--x:${(Math.cos(a)*r).toFixed(1)}px;--y:${(Math.sin(a)*r).toFixed(1)}px`;};
+const timePop=()=>`<div class="tpop menu" data-keep><div class="gl">Time</div>${rateSeg()}</div>`;
+// Time, Labels and Hide, on one plate that reads over any planet.
+const plate=()=>`<div class="plate glassonly"><div class="pw"><button class="pbt" type="button" data-act="menu" data-m=".tpop" aria-label="Time">${ic('time')}<span class="mk-word">Time</span> <b data-ratetext></b></button>${timePop()}</div><i class="psep"></i><button class="pbt" type="button" data-act="labels" aria-label="Labels"><i class="lamp"></i>${ic('labels','mk-only')}<span class="mk-word">Labels</span></button><i class="psep"></i><button class="pbt" type="button" data-act="hide" aria-label="Hide everything">${ic('hide')}<span class="mk-word">Hide</span></button></div>`;
+
+const CONCEPTS=[
+{id:'hud',h:'On the glass',short:'On the glass',fx:'frame',pb:'68px',
+ what:'Light icons across the bottom of the window, like a cockpit\'s heads-up display. Speed, labels and hide sit on a small plate above them.',
+ tryit:'open <b>Chronicle</b>, then <b>System</b>; hide everything, then tap the glass.',
+ con:'',
+ build(ui){ui.innerHTML=`<div class="hud chrome">${plate()}
+  <nav class="hst" aria-label="Places"><button class="hv" type="button" data-proj="view" aria-label="View">${mkIc('view')}${mkWord('view')}${mkCode('view')}</button><span class="hdiv"></span>${PLACES.map(k=>`<button type="button" data-proj="${k}" aria-label="${PROJ[k].label}">${mkIc(k)}${mkWord(k)}${mkCode(k)}</button>`).join('')}</nav></div>`;}},
+
+{id:'console',h:'A console under the window',short:'A console',fx:'frame',gb:'103px',rb:'6px',pb:'76px',pbs:'106px',gfb:'98px',
+ what:'A row of lit keys below the glass. Speed, labels and hide are switches on it, and they fold away while a screen is up.',
+ tryit:'tap <b>10×</b>, then open <b>Database</b> and watch the switches fold away.',
+ con:'',
+ build(ui){ui.innerHTML=`<div class="console chrome">
+  <div class="csw"><span class="cl" title="Time">${ic('clock')}</span>${RATES.map(r=>`<button class="sk2" type="button" data-rate="${r}" aria-label="${rt(r)}">${rs(r)}</button>`).join('')}<button class="tg first" type="button" data-act="labels" aria-label="Labels"><i class="led"></i>${ic('labels','mk-only')}<span class="mk-word">Labels</span></button><button class="tg" type="button" data-act="hide" aria-label="Hide everything"><i class="led"></i>${ic('hide','mk-only')}<span class="mk-word">Hide</span></button></div>
+  <div class="ckeys">${ORDER.map(k=>`<button class="ck${k==='view'?' view':''}" type="button" data-proj="${k}" aria-label="${PROJ[k].label}"><i class="led"></i>${mkIc(k)}${mkWord(k)}${mkCode(k)}</button>`).join('')}</div></div>`;}},
+
+{id:'projector',h:'A projector rail',short:'A projector rail',fx:'frame',pb:'76px',
+ what:'A rail of lenses along the bottom, one for each screen. The lit lens beams its screen onto the glass.',
+ tryit:'open <b>Kozmo</b>, then the <b>System</b> chart.',
+ con:'',
+ build(ui,api){ui.innerHTML=`<div class="beam"></div><div class="emw chrome">${plate()}
+  <div class="rail"></div>
+  <nav class="lenses" aria-label="Places">${ORDER.map(k=>`<button class="${k==='view'?'lv':''}" type="button" data-proj="${k}" aria-label="${PROJ[k].label}">${mkWord(k)}${mkCode(k)}<i class="lens">${mkIc(k)}</i></button>`).join('')}</nav></div>`;
+  api.aim=k=>{const b=api.q(`.lenses [data-proj="${k||'view'}"]`);if(!b?.offsetWidth)return;api.el.style.setProperty('--bx',(b.offsetLeft+b.offsetWidth/2+2)+'px');};
+  api.aim('view');},
+ onVis(vis,prev,api){clearTimeout(api.aimT);
+  if(!vis&&prev)api.aimT=setTimeout(()=>api.aim(null),ms(420));else api.aim(vis);
+  if(!vis!==!prev){[api.q('.rail'),api.q('.beam')].forEach(e=>{e.classList.remove('flash');void e.offsetWidth;e.classList.add('flash');});}}}
+];
+
+function phone(el,C){
+ const st={proj:'view',rate:1,labels:true,hid:false,focus:null};
+ el.dataset.c=C.id;el.dataset.fx=C.fx;
+ [['--pb',C.pb],['--pbs',C.pbs],['--gb',C.gb],['--rb',C.rb],['--gfb',C.gfb]].forEach(([k,v])=>{if(v)el.style.setProperty(k,v);});
+ el.innerHTML=`<div class="bd"></div>
+  <div class="top chrome"><span class="ship">KSS KONTULARIEN</span><button class="status" type="button" data-act="ship"><i></i>In orbit · <span data-orbit>Magmus</span></button></div>
+  ${C.fx==='frame'?'<div class="frame chrome" aria-hidden="true"><i class="edge"></i><i class="cn tl"></i><i class="cn tr"></i><i class="cn bl"></i><i class="cn br"></i></div><span class="fcap chrome">View · Forward</span>':''}
+  <div class="panel">${C.fx==='frame'?'<svg class="trace" aria-hidden="true"><rect x="0" y="0" width="100%" height="100%" rx="10" ry="10"/></svg>':''}<div class="frost"></div><div class="pin"></div><i class="scan"></i></div>
+  <div class="ui"></div><div class="toast" role="status"></div>`;
+ const q=s=>el.querySelector(s),qa=s=>el.querySelectorAll(s);
+ let tt;const toast=m=>{const T=q('.toast');T.textContent=m;T.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>T.classList.remove('on'),1800);};
+ const shown=p=>p&&p!=='view'?p:null;
+ const api={st,el,q,qa,toast,set,go:p=>set({proj:p,hid:false}),ctx:{ask:null},
+  focusSearch:n=>setTimeout(()=>q('.sq')?.focus({preventScroll:true}),n),
+  menu(sel,on){const m=q(sel);if(m)m.classList.toggle('open',on);sync();},
+  openSearch(){set({proj:'database',hid:false});api.focusSearch(ms(900));}};
+ el.openSearch=api.openSearch;
+ function sync(){q('.scrim')?.classList.toggle('open',!!q('.menu.open[data-scrim]'));
+  qa('[data-m]').forEach(b=>{const o=!!q(b.dataset.m)?.classList.contains('open');b.classList.toggle('open',o);b.setAttribute('aria-expanded',o);});}
+ const closeMenus=keep=>{let any=false;qa('.menu.open').forEach(m=>{if(m===keep)return;m.classList.remove('open');any=true;});sync();return any;};
+ const flag=(c,n)=>{el.classList.remove(c);void el.offsetWidth;el.classList.add(c);clearTimeout(el['t'+c]);el['t'+c]=setTimeout(()=>el.classList.remove(c),n);};
+ function trace(P){if(reduced)return;const r=P.querySelector('.trace rect');if(!r)return;const len=2*(P.clientWidth+P.clientHeight);r.style.strokeDasharray=len;
+  r.animate([{strokeDashoffset:len,opacity:1},{strokeDashoffset:0,opacity:1,offset:.75},{strokeDashoffset:0,opacity:0}],{duration:700,delay:180,easing:'ease-in-out',fill:'backwards'});}
+ // What the glass shows lags the state a little, so System can grow and shrink in stages.
+ let vis=null,full=false,tok=0,visFocus=null;
+ function showPanel(prev,k){const P=q('.panel'),pin=P.querySelector('.pin:not(.old)');
+  if(k&&prev){ // one projection to another: a refresh wipes across, inside the frame
+   P.querySelectorAll('.pin.old').forEach(o=>o.remove());
+   const old=pin.cloneNode(true);old.classList.add('old');old.classList.remove('enter');pin.before(old);
+   pin.innerHTML=panelHTML(k,api);P.classList.remove('enter','wiping');void P.offsetWidth;if(!reduced)P.classList.add('wiping');
+   setTimeout(()=>{old.remove();P.classList.remove('wiping');},ms(420));}
+  else if(k){pin.innerHTML=panelHTML(k,api);P.classList.remove('enter');void P.offsetWidth;P.classList.add('enter','open');if(C.fx==='frame')trace(P);}
+  else{P.classList.remove('open','enter');document.activeElement?.blur?.();}}
+ function stage(next){const t=++tok;
+  const finish=()=>{if(t!==tok)return;const prev=vis;
+   el.classList.toggle('has-proj',!!next);el.classList.toggle('is-sys',next==='system');el.classList.toggle('has-panel',CONSOLES.includes(next));
+   if(next!==prev||(next==='system'&&visFocus!==st.focus))showPanel(prev,next);
+   vis=next;visFocus=st.focus;
+   if(prev&&!next)flag('to-home',700);
+   C.onVis?.call(C,next,prev,api);
+   if(next==='system'&&!full)setTimeout(()=>{if(t!==tok)return;full=true;el.classList.add('sys-full');if(C.fx==='frame')flag('to-full',600);},ms(prev?440:(C.fx==='emit'?420:700)));};
+  if(full&&next!=='system'){full=false;el.classList.remove('sys-full');setTimeout(finish,ms(400));}
+  else finish();}
+ function set(p){const prev={...st};Object.assign(st,p);
+  if(st.proj!=='system')st.focus=null;
+  el.classList.toggle('labels',st.labels);el.classList.toggle('hid',st.hid);
+  qa('[data-proj]').forEach(b=>b.classList.toggle('on',st.proj===b.dataset.proj));
+  qa('[data-rate]').forEach(b=>b.classList.toggle('on',st.rate==b.dataset.rate));
+  qa('[data-act=labels]').forEach(b=>b.classList.toggle('on',st.labels));
+  qa('[data-ratetext]').forEach(b=>b.textContent=rt(st.rate));qa('[data-rateicon]').forEach(b=>b.innerHTML=ic(st.rate?'play':'pause'));
+  if(st.proj!==prev.proj||st.focus!==prev.focus||!('init' in api)){api.init=1;stage(shown(st.proj));}
+  if(st.hid&&!prev.hid)closeMenus();
+  C.update?.call(C,st,prev,api);}
+ function act(a,t){
+  if(a==='labels')set({labels:!st.labels});
+  else if(a==='hide'){set({hid:true});toast('Hidden. Tap the glass to bring it all back.');}
+  else if(a==='close')set({proj:'view'});
+  else if(a==='menu'){const m=q(t.dataset.m);closeMenus(m);api.menu(t.dataset.m,!m.classList.contains('open'));}
+  else if(a==='route')toast('Opens the route list, as in the trial');
+  else if(a==='ship')toast("Opens the ship's status: today's Bridge page");
+  else if(a==='unfocus')set({focus:null});
+  else if(a==='open')toast(`Opens the record for ${t.dataset.n}`);
+  else if(a==='browse')toast(`Opens the list of ${t.dataset.n.toLowerCase()}`);
+  else if(a==='onchart'){const n=t.dataset.n;set({proj:'system',focus:n});if(n!=='Terran')toast(`The chart flies to ${n}`);}
+  else if(a==='ask'){api.ctx.ask=q('.sq')?.value.trim()||null;set({proj:'kozmo'});}}
+ let down=null,moved=0;
+ el.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};moved=0;});
+ el.addEventListener('pointermove',e=>{if(down)moved=Math.max(moved,Math.hypot(e.clientX-down.x,e.clientY-down.y));});
+ el.addEventListener('pointerup',()=>{down=null;});
+ el.addEventListener('click',e=>{
+  if(api.swallow&&Date.now()-api.swallow<350)return;
+  const t=e.target.closest('[data-proj],[data-rate],[data-act]');
+  if(!t){
+   if(closeMenus())return;
+   if(st.hid&&!e.target.closest('input')){if(moved>10)toast('Looking around keeps everything hidden');else set({hid:false});}
+   return;}
+  if(t.dataset.proj){const p=t.dataset.proj;
+   if(p===st.proj&&p!=='view'&&document.body.classList.contains('no-view')){ // no View button: tapping the lit station turns it off
+    set({proj:'view'});t.classList.add('wob');wobble(t);clearTimeout(t.wobT);t.wobT=setTimeout(()=>t.classList.remove('wob'),1200);}
+   else if(p===st.proj){wobble(t);if(p==='view')flag('pulse',600);else q('.pin:not(.old) .pc')?.scrollTo({top:0,behavior:reduced?'auto':'smooth'});}
+   else set({proj:p,hid:false,focus:null});}
+  else if(t.dataset.rate!=null)set({rate:+t.dataset.rate});
+  else act(t.dataset.act,t);
+  if(t.dataset.act!=='menu')qa('.menu.open').forEach(m=>{if(!(m.contains(t)&&m.hasAttribute('data-keep')))m.classList.remove('open');});
+  sync();});
+ el.addEventListener('input',e=>{if(e.target.matches('.sq'))q('.pin:not(.old) .sres').innerHTML=sresHTML(e.target.value);});
+ el.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.sq')){e.preventDefault();const h=q('.pin:not(.old) .sres .hb');if(h&&e.target.value.trim())h.click();else if(e.target.value.trim())act('ask');}if(e.target.matches('input'))e.stopPropagation();});
+ C.build.call(C,q('.ui'),api);
+ el.reset=()=>{api.ctx.ask=null;closeMenus();set({proj:'view',rate:1,labels:true,hid:false,focus:null});};
+ set({});sync();
+}
+
+const row=document.getElementById('row'),jump=document.getElementById('jump');
+row.innerHTML=CONCEPTS.map(C=>`<section class="opt" id="o-${C.id}"><div class="phone"></div><h2>${C.h}</h2><p>${C.what}</p><p class="try"><b>Try:</b> ${C.tryit}</p>${C.con?`<p class="con">${C.con}</p>`:''}<button class="reset" type="button">Reset this frame</button></section>`).join('');
+jump.innerHTML=CONCEPTS.map((C,i)=>`<button type="button" data-i="${i}">${C.short}</button>`).join('');
+const opts=[...row.querySelectorAll('.opt')];
+opts.forEach((o,i)=>{const p=o.querySelector('.phone');phone(p,CONCEPTS[i]);o.querySelector('.reset').onclick=()=>p.reset();});
+// Page switches: how you get back to the window, and the world behind the glass. Remembered on this device.
+const pick=(attr,apply)=>{const bs=[...document.querySelectorAll(`[data-${attr}]`)];
+ const choose=v=>{apply(v);bs.forEach(x=>x.classList.toggle('on',x.dataset[attr]===v));try{localStorage.setItem('airel-'+attr,v);}catch(_){}};
+ bs.forEach(b=>b.addEventListener('click',()=>choose(b.dataset[attr])));
+ try{const v=localStorage.getItem('airel-'+attr);if(v&&bs.some(b=>b.dataset[attr]===v))choose(v);}catch(_){}};
+document.body.classList.add('m-icons');
+pick('marks',v=>{document.body.classList.toggle('m-codes',v==='codes');document.body.classList.toggle('m-icons',v==='icons');});
+pick('back',v=>{document.body.classList.toggle('no-view',v==='again');opts.forEach(o=>o.querySelector('.phone').reset());});
+const WORLDS={"magmus": "Magmus", "terran": "Terran", "felucia": "Felucia", "genussa": "Genussa"};
+Object.keys(WORLDS).slice(1).forEach(w=>{new Image().src=`view_${w}.jpg`;});
+pick('win',v=>{Object.keys(WORLDS).forEach(w=>document.body.classList.toggle('w-'+w,w===v&&w!=='magmus'));document.querySelectorAll('[data-orbit]').forEach(e=>{e.textContent=WORLDS[v];});});
+
+const cur=()=>{const r=row.getBoundingClientRect();let best=0,d=1e9;opts.forEach((o,i)=>{const b=o.getBoundingClientRect();const dd=Math.abs(b.left+b.width/2-(r.left+r.width/2));if(dd<d){d=dd;best=i;}});return best;};
+const to=i=>{i=Math.max(0,Math.min(opts.length-1,i));row.scrollTo({left:opts[i].offsetLeft-(row.clientWidth-opts[i].offsetWidth)/2,behavior:reduced?'auto':'smooth'});};
+jump.addEventListener('click',e=>{const b=e.target.closest('button');if(b)to(+b.dataset.i);});
+const mark=()=>{const c=cur();jump.querySelectorAll('button').forEach((b,i)=>b.classList.toggle('cur',i===c));};
+row.addEventListener('scroll',()=>{clearTimeout(row.t);row.t=setTimeout(mark,80);});mark();
+// Open on the option the vote page linked to.
+const deep=()=>{const h=location.hash.slice(1);
+ document.querySelector(`[data-back="${h==='noview'?'again':'button'}"]`)?.click();
+ const i={hud:0,console:1,projector:2,view:1,noview:1}[h];if(i==null)return;
+ setTimeout(()=>{opts[i].scrollIntoView({block:'nearest',inline:'center'});
+  jump.querySelectorAll('button').forEach((b,j)=>b.classList.toggle('cur',j===i));
+  opts.forEach(o=>o.classList.remove('hi'));void opts[i].offsetWidth;opts[i].classList.add('hi');},80);};
+deep();window.addEventListener('hashchange',deep);
+document.getElementById('prev').onclick=()=>to(cur()-1);document.getElementById('next').onclick=()=>to(cur()+1);
+document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea'))return;
+ if((e.key==='k'&&(e.metaKey||e.ctrlKey))||e.key==='/'){e.preventDefault();opts[cur()].querySelector('.phone').openSearch();return;}
+ if(e.key==='ArrowLeft')to(cur()-1);if(e.key==='ArrowRight')to(cur()+1);});
+}
+</script>
+</body></html>

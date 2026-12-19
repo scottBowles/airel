@@ -21,9 +21,19 @@ Decisions from the controls prototypes (rounds 1–13), for when the controls go
 - Kozmo's googly eyes wobble when it comes on, and again whenever it's tapped.
 - Dropped: concept N. Parked: a command palette.
 
+## Chosen for now (December 2026)
+
+Provisional, so the app work can go ahead; to revisit once more of the friends' votes are in. The first vote back picked all three.
+
+- **The console under the window** (L), over the heads-up display (K) and the projector (M).
+- **Tap the lit key again** to get back to the window: no View key.
+- **Search is typed on the console:** a Search key where View was; tapping it turns the keys into a search line right above your thumb, and the results show on the glass.
+
+Choosing L ties Search to the console: with K or M, Search would need another home (the top corner, or its own key). In the app the console is its own piece, apart from what's projected on the glass, so a different style can replace it later. The prototypes (all three styles, both ways back, all four Search spots) are kept in [`prototypes/`](prototypes/).
+
 ## Still open
 
-Three concepts for where the stations live:
+Until the choice above is confirmed, the three concepts for where the stations live:
 
 - **K, heads-up display:** light station marks on the glass, along the bottom.
 - **L, the console under the window:** a strip of lit keys below the glass. Time, Labels and Hide fold into it while a console is up.
