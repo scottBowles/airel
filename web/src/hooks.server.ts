@@ -1,5 +1,6 @@
 import type { Handle } from '@sveltejs/kit';
-import { decodeJwt, refreshAuthToken, setAuthCookies } from '$lib/server/auth';
+import { refreshAuthToken, setAuthCookies } from '$lib/server/auth';
+import { decodeJwt } from '$lib/utils';
 import { setSession } from '$houdini';
 
 export const handle: Handle = async ({ event, resolve }) => {

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Component, Snippet } from 'svelte';
+	import { untrack, type Component, type Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import Users from '@lucide/svelte/icons/users';
@@ -129,15 +129,20 @@
 		allSections.filter((s) => s.data && s.data.edges.length > 0),
 	);
 
+	// Props read through `entity`, so any cache update to it would rerun an effect that read them.
+	// Start the draft only when editing starts, or the page moves to another entity.
+	const draftFor = $derived(lockedBySelf ? entityId : null);
+
 	$effect(() => {
-		if (lockedBySelf) {
+		if (!draftFor) return;
+		untrack(() => {
 			editName = name;
 			editDescription = description ?? '';
 			editMarkdownNotes = markdownNotes ?? '';
 			relatedAdds = {};
 			relatedRemoves = {};
 			onstartediting?.();
-		}
+		});
 	});
 
 	let confirmDiscardOpen = $state(false);

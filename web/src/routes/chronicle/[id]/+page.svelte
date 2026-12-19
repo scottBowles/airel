@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { fromStore } from 'svelte/store';
 	import { formatGameDate } from '$lib/utils';
 	import { toast } from 'svelte-sonner';
@@ -162,14 +163,19 @@
 		}
 	}
 
+	// Start the draft only when editing starts, or the page moves to another log: an effect that
+	// read `log` would rerun, and reset the draft, on every cache update to it.
+	const draftFor = $derived(log?.lockedBySelf ? log.id : null);
+
 	$effect(() => {
-		if (log?.lockedBySelf) {
-			editTitle = log.title ?? '';
-			editBrief = log.brief ?? '';
-			editSynopsis = log.synopsis ?? '';
+		if (!draftFor) return;
+		untrack(() => {
+			editTitle = log?.title ?? '';
+			editBrief = log?.brief ?? '';
+			editSynopsis = log?.synopsis ?? '';
 			relatedAdds = {};
 			relatedRemoves = {};
-		}
+		});
 	});
 
 	let editing = $derived(!!log?.lockedBySelf);
