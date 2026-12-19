@@ -5,8 +5,8 @@
 # Its stdout reaches the agent's context, so it ends with a one-line status; details go to $LOG.
 # It runs from bin/cloud-setup.sh (fresh containers, including project threads, which run no
 # hooks) and from the repo's SessionStart hook (sessions that start in the repo). A resumed
-# session restarts the container with no services and runs neither, so run it by hand then:
-# bash bin/cloud-session-start.sh. When it has already run and Postgres and Redis are up, it
+# session restarts the container with no services and runs neither, so `bin/verify-ui up` and
+# `manage.py test` run it too (or run it by hand). When it has already run and Postgres and Redis are up, it
 # only reprints its status line; otherwise the rerun is quick, as dependencies are cached.
 # --force always runs it all.
 [ "${CLAUDE_CODE_REMOTE:-}" = "true" ] || exit 0
