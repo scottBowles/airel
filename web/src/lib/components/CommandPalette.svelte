@@ -293,7 +293,7 @@
 						bind:this={inputEl}
 						bind:value={query}
 						oninput={handleInput}
-						placeholder={isCommandMode ? 'TYPE A COMMAND...' : 'SEARCH ENTITIES AND COMMANDS...'}
+						placeholder={isCommandMode ? 'TYPE A COMMAND...' : 'SEARCH EVERYTHING...'}
 						class="flex-1 bg-transparent text-sm text-accent-amber placeholder:text-text-muted focus:outline-none"
 					/>
 					<Dialog.Close class="text-text-muted hover:text-accent-amber">
