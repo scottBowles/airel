@@ -51,6 +51,11 @@
 		focusMaps?: MapSize;
 		/** For phones: fewer belt rocks, dust and stars. */
 		lite?: boolean;
+		/**
+		 * Change between chart and window at once, with none of the view's own frosting and fading:
+		 * for a page that draws the change itself (the ship's window, with `snapshot`).
+		 */
+		cut?: boolean;
 	};
 	let {
 		rate = 1,
@@ -60,7 +65,8 @@
 		ship = 'magmus',
 		onpin,
 		focusMaps = 'full',
-		lite = false
+		lite = false,
+		cut = false
 	}: Props = $props();
 	/**
 	 * How fast the system's clock runs at 1×. The periods in the layout (Magmus's year a minute)
@@ -291,8 +297,7 @@
 	});
 	// Moving between chart and window. The chart is a display on the window's glass; the
 	// window is the real thing. Out to the chart, the glass frosts and dims over the view, and
-	// the chart comes up on it, bright and soft settling to sharp (a line runs across first and
-	// scanlines linger, drawn by SystemExplorer on the same clock). Back to the window, the
+	// the chart comes up on it, bright and soft settling to sharp. Back to the window, the
 	// chart fades off the glass and the glass clears, from frosted and dim to the view itself.
 	// Both need the picture before the switch alongside the one after: the last frame is
 	// copied, just after it's drawn, to a still laid behind (to the chart) or over (to the
@@ -344,6 +349,13 @@
 		},
 		{ stage: afterRender, autoInvalidate: false }
 	);
+	/**
+	 * A still of the next frame drawn (a canvas filling its parent), to lay over or under the live
+	 * view while it changes underneath.
+	 */
+	export function snapshot(): Promise<HTMLCanvasElement> {
+		return new Promise((resolve) => (wantStill = resolve));
+	}
 	function switchTo(toWindow: boolean) {
 		lookYaw = 0;
 		lookPitch = 0;
@@ -365,7 +377,7 @@
 		const toWindow = view === 'window';
 		if (!camera || !controls || toWindow === windowView) return;
 		clearStill();
-		if (reduced) {
+		if (reduced || cut) {
 			switchTo(toWindow);
 			return;
 		}

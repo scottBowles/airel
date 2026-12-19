@@ -49,7 +49,7 @@
 </script>
 
 <!-- ═══ Mobile: top bar ═══ -->
-<div class="fixed left-0 right-0 top-0 z-50 flex h-9 items-center justify-between border-b border-border-dim bg-hull px-3 lg:hidden">
+<div class="topbar fixed left-0 right-0 top-0 z-50 flex h-9 items-center justify-between border-b border-border-dim bg-hull px-3 lg:hidden">
 	<a href="/" class="title-display text-xs text-accent-amber text-glow-amber">
 		KSS KONTULARIEN
 	</a>
@@ -81,7 +81,7 @@
 </div>
 
 <!-- ═══ Mobile: bottom tab bar ═══ -->
-<nav class="fixed bottom-0 left-0 right-0 z-50 flex h-14 items-stretch border-t border-border-dim bg-hull lg:hidden" aria-label="Main navigation">
+<nav class="tabbar fixed bottom-0 left-0 right-0 z-50 flex h-14 items-stretch border-t border-border-dim bg-hull lg:hidden" aria-label="Main navigation">
 	{#each navItems as item}
 		{@const active = isActive(item.href)}
 		<a
@@ -111,7 +111,7 @@
 
 <!-- ═══ Desktop: sidebar ═══ -->
 <nav
-	class="fixed left-0 top-0 z-40 hidden h-dvh w-56 flex-col border-r border-border-subtle bg-hull lg:flex"
+	class="sidebar fixed left-0 top-0 z-40 hidden h-dvh w-56 flex-col border-r border-border-subtle bg-hull lg:flex"
 	aria-label="Main navigation"
 >
 	<!-- Ship identity — top panel -->
