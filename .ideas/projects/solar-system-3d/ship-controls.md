@@ -15,6 +15,8 @@ Decisions from the controls prototypes (rounds 1–13), for when the controls go
 - No Chart/View switcher while a console is up.
 - Time, Labels and Hide sit together on one solid dark plate, so they read over any planet. The Time button holds only time.
 - Hide clears everything off the glass. A tap on the glass brings it back; a drag (looking around) doesn't.
+- Consoles open and close the same way in every concept: the outline draws in, the frosted glass fades up and the rows arrive; closing fades them out. On the projector, the lit lens and its beam light up as well.
+- With the console under the window, Hide while System fills the glass: the chart grows into the console's room at the same speed and on the same curve as the console drops, so the window never shows between them.
 - No corner marks on the window.
 - Kozmo's googly eyes wobble when it comes on, and again whenever it's tapped.
 - Dropped: concept N. Parked: a command palette.
@@ -25,7 +27,7 @@ Three concepts for where the stations live:
 
 - **K, heads-up display:** light station marks on the glass, along the bottom.
 - **L, the console under the window:** a strip of lit keys below the glass. Time, Labels and Hide fold into it while a console is up.
-- **M, the projector:** a rail with a lens for each station. A console rises out of its lens and sinks back into it. If M is chosen, it uses the calm style: dark glass lenses, a soft amber glow on the lit one, a dim rail and beam.
+- **M, the projector:** a rail with a lens for each station; the lit lens beams its console onto the glass. If M is chosen, it uses the calm style: dark glass lenses, a soft amber glow on the lit one, a dim rail and beam.
 
 ## Later
 
