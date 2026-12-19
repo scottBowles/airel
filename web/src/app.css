@@ -225,12 +225,18 @@ body.clear-view::after {
 	display: none;
 }
 
-/* The ship's window (/system) has its own console along the bottom in place of the tab bar. */
-body.ship-window .tabbar {
+/* The ship's window (/system) has its own console along the bottom in place of the site's
+   navigation (the tab bar on a phone, the sidebar on a desktop). Only the slim top bar stays,
+   on every screen: the ship's name back to the Bridge, and the user. */
+body.ship-window .tabbar,
+body.ship-window .sidebar {
 	display: none;
 }
+body.ship-window .topbar {
+	display: flex;
+}
 body.ship-window main {
-	padding-bottom: 0;
+	padding: calc(var(--spacing) * 9) 0 0;
 }
 
 /* Selection */
