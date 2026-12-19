@@ -77,6 +77,42 @@ Each step has one action. Selectors are Playwright selectors: use roles and acce
 
 Any step takes `"shot": "name"` to name its screenshot or `false` to skip it, and `"timeout": ms`. The output lists each step with `ok`/`FAIL`, its time, its screenshot, the URL when it changed, and the console errors and failed requests it caused. The first failing step stops the run with exit code 1 and `NN-FAILED.png`.
 
+### Motion, phones and slow devices
+
+A screenshot can't show a bug that lives between frames: a jump, a flicker, a transition that overshoots. Capture the frames instead.
+
+| Step | Does |
+| --- | --- |
+| `{"frames": 12, "every": 100}` | Pauses page time, then 12 times advances it 100 ms and screenshots: deterministic, however slow the machine. Drives JS time (`Date`, `performance.now`, timers, `requestAnimationFrame`, so Threlte/three.js) and CSS transitions and Web Animations. |
+| `{"record": 3000, "fps": 10}` | Real-time CDP screencast for 3 s, at most 10 frames a second: what a user on this machine would see, jank included. |
+| `{"pause": true}`, `{"tick": 16}`, `{"resume": true}` | Freeze page time, advance it by ms (one frame is about 16), let it run again. |
+
+Each `frames` or `record` step writes `NN-<shot>/frame-000.png ...`, a labelled `contact-sheet.png` (read this first: it shows the whole sequence at once) and `animation.gif`, and prints the time of every frame. Read single frames for detail. Name them with `"shot"`; they replace the step's usual screenshot.
+
+Run options:
+
+- `--device "iPhone 13"` emulates a phone (any [Playwright device](https://playwright.dev/docs/emulation#devices) name: viewport, pixel ratio, touch, user agent). An unknown name lists close ones.
+- `--cpu-throttle 4` slows the page's main thread 4x (6 is a low-end phone). Under SwiftShader WebGL is already slow and runs outside that thread.
+- `--network slow-3g|fast-3g|4g|offline` throttles requests. The dev server sends hundreds of unbundled modules, so a load on `fast-3g` takes about 90 s: emulate the network for data loading, not for page weight.
+- `--video` records the whole run to `<out-dir>/video-frames/video.mp4` (needs `ffmpeg`, which cloud setup installs).
+
+Catch an animation from its trigger: do the action with `"shot": false`, then `frames` straight after. For example the camera flight to a body on `/system` (1.8 s):
+
+```sh
+node scripts/browse.ts /system --as player --timeout 20000 --out-dir /tmp/verify-ui/evidence/flight --steps - <<'JSON'
+[
+	{ "wait": 3000, "shot": false },
+	{ "click": "role=button[name=\"Go to…\"]", "shot": false },
+	{ "click": "role=dialog[name=\"Bodies\"] >> role=button[name=\"Gonhirrim\"]", "shot": false },
+	{ "frames": 12, "every": 150, "shot": "flight" },
+	{ "resume": true, "shot": false },
+	{ "expect": "header", "text": "Gonhirrim", "shot": false }
+]
+JSON
+```
+
+A tick runs every animation frame in it, so under SwiftShader a long `every` on a 3D page costs about 0.1 s per 16 ms of page time; the flight above takes about 30 s. After `frames` or `pause`, page time stays frozen until `resume`, so `wait` and `expect` steps that need the page to move must come after a `resume`.
+
 **Browser pane (desktop app).** Get tokens with `api/.venv/bin/python api/manage.py dev_login dm --json`. On a page of `http://localhost:5173`, set both as cookies, then navigate:
 
 ```js
