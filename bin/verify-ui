@@ -5,7 +5,8 @@
 #   bin/verify-ui doctor   # read-only: is the running app worth driving? exits 1 if not
 #   bin/verify-ui down     # stop what `up` started, release record locks held by dm/player
 #
-# Postgres and Redis must already run (cloud sessions: bin/cloud-session-start.sh starts them).
+# Postgres and Redis must already run. In cloud sessions `up` starts them itself through
+# bin/cloud-session-start.sh, which is a near-instant no-op when they already run.
 # `up` refuses when 8000 or 5173 is already served by something it didn't start: ports are fixed,
 # so two instances can't run side by side, and driving someone else's servers risks their data.
 # State lives in /tmp/verify-ui/: the honcho PID and its log. Evidence (--out-dir) is never touched.
@@ -29,6 +30,8 @@ graphql_up() {
 
 up() {
 	mkdir -p "$STATE"
+	# A resumed cloud container comes back with no services. Exits at once outside cloud sessions.
+	bash bin/cloud-session-start.sh
 	if ours; then
 		echo "already running (honcho pid $(cat "$PIDFILE"))"
 		doctor
