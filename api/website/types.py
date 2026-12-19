@@ -3,6 +3,7 @@ from strawberry.tools import merge_types
 
 from gqlauth.user.queries import UserQueries
 from gqlauth.core.middlewares import JwtSchema
+from gqlauth.core.types_ import GQLAuthError, GQLAuthErrors
 from gqlauth.user import relay as mutations
 from strawberry_django.optimizer import DjangoOptimizerExtension
 from strawberry.schema.config import StrawberryConfig
@@ -117,7 +118,23 @@ mutations = (
 Query = merge_types("Query", queries)
 Mutation = merge_types("Mutation", mutations)
 
-schema = JwtSchema(
+
+def is_signed_out(error):
+    # A signed-out visitor asking for `me` is an expected answer, not a server fault.
+    original = error.original_error
+    return (
+        isinstance(original, GQLAuthError)
+        and original.message == GQLAuthErrors.UNAUTHENTICATED.value
+    )
+
+
+class Schema(JwtSchema):
+    def process_errors(self, errors, execution_context=None):
+        errors = [error for error in errors if not is_signed_out(error)]
+        super().process_errors(errors, execution_context)
+
+
+schema = Schema(
     query=Query,
     mutation=Mutation,
     extensions=[DjangoOptimizerExtension],

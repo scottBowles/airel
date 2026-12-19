@@ -24,4 +24,6 @@ The maintained recipe for verifying each main feature of the web app. Read the m
 | [Database records](database.md): browse, open, edit | `/database/characters/Q2hhcmFjdGVyOjI=` | dm | `database-edit.json` |
 | [Chronicle](chronicle.md): game logs and views | `/chronicle` | player | `chronicle.json` |
 | [Kozmo](kozmo.md): AI chat over the archive | `/kozmo/new` | dm | `kozmo.json` |
+| [Kozmo](kozmo.md): failed answer | `/kozmo/new` | dm | `kozmo-failure.json` |
+| [Kozmo](kozmo.md): clearance gate | `/kozmo` | player | `kozmo-gate.json` |
 | [Solar system](system.md): the 3D `/system` page | `/system` | any | `system.json` |

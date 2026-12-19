@@ -1,0 +1,8 @@
+[
+	{ "fill": "role=textbox[name=\"Ask Kozmo anything...\"]", "value": "Who is Siraen? [fake-error]", "shot": false },
+	{ "press": "Enter", "on": "role=textbox[name=\"Ask Kozmo anything...\"]", "shot": false },
+	{ "waitUrl": "/kozmo/", "shot": false },
+	{ "expect": "role=alert", "text": "Kozmo couldn't answer this question", "timeout": 30000, "shot": "error-shown" },
+	{ "click": "role=alert >> role=button[name=\"Try again\"]", "shot": false },
+	{ "expect": "role=alert", "text": "fake-error", "timeout": 30000, "shot": "retry-fails-again" }
+]
